@@ -1339,7 +1339,7 @@ FROM dbo.vwDashboardSummary;
 The following items require confirmation before production deployment.
 
 | Decision | Status |
-|---|---|---|
+|---|----|
 | Final opportunity matching key | Pending |
 | Group creation rules | Pending |
 | One master opportunity vs historical snapshots | Pending |
