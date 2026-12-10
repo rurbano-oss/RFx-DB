@@ -58,3 +58,10 @@ ON dbo.OpportunityReviews (
     ReviewedAt DESC,
     ReviewID DESC
 );
+
+-- 9. Field mapping lookup
+CREATE NONCLUSTERED INDEX IX_FieldMappings_Lookup
+ON dbo.FieldMappings (
+    OriginalFieldName,
+    SourceID
+);
