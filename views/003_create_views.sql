@@ -81,13 +81,23 @@ SELECT
     o.PublishedDate,
     o.Deadline,
 
-    -- Calculated days remaining
+    -- Calculate days remaining using Eastern Time
     CASE
         WHEN o.Deadline IS NULL THEN NULL
         ELSE DATEDIFF(
             DAY,
-            CAST(SYSUTCDATETIME() AS DATE),
-            CAST(o.Deadline AS DATE)
+            CAST(
+                SYSUTCDATETIME()
+                    AT TIME ZONE 'UTC'
+                    AT TIME ZONE 'Eastern Standard Time'
+                AS DATE
+            ),
+            CAST(
+                o.Deadline
+                    AT TIME ZONE 'UTC'
+                    AT TIME ZONE 'Eastern Standard Time'
+                AS DATE
+            )
         )
     END AS DueInDays,
 
@@ -135,13 +145,21 @@ WITH OpportunityStats AS (
     SELECT
         COUNT_BIG(*) AS TotalOpportunities,
 
-        -- New Today
+        -- New Today (Eastern Time)
         COUNT_BIG(CASE
-            WHEN FirstSeenAt >= CAST(SYSUTCDATETIME() AS DATE)
-             AND FirstSeenAt < DATEADD(
-                 DAY, 1, CAST(SYSUTCDATETIME() AS DATE)
-             )
-            THEN 1 END) AS NewToday,
+            WHEN CAST(
+                FirstSeenAt
+                    AT TIME ZONE 'UTC'
+                    AT TIME ZONE 'Eastern Standard Time'
+                AS DATE
+            ) = CAST(
+                SYSUTCDATETIME()
+                    AT TIME ZONE 'UTC'
+                    AT TIME ZONE 'Eastern Standard Time'
+                AS DATE
+            )
+            THEN 1
+        END) AS NewToday,
 
         -- Pending Review
         COUNT_BIG(CASE
@@ -153,13 +171,37 @@ WITH OpportunityStats AS (
             WHEN AnalysisStatus = 'InProgress'
             THEN 1 END) AS UnderAnalysis,
 
-        -- Due in the next 7 days, including today
+        -- Due in 7 Days: today and next 6 Eastern calendar dates
         COUNT_BIG(CASE
-            WHEN Deadline >= CAST(SYSUTCDATETIME() AS DATE)
-             AND Deadline < DATEADD(
-                 DAY, 8, CAST(SYSUTCDATETIME() AS DATE)
-             )
-            THEN 1 END) AS DueIn7Days,
+            WHEN Deadline >= CAST(
+                (
+                    CAST(
+                        CAST(
+                            SYSUTCDATETIME() AT TIME ZONE 'UTC'
+                                AT TIME ZONE 'Eastern Standard Time'
+                            AS DATE
+                        ) AS DATETIME2(3)
+                    ) AT TIME ZONE 'Eastern Standard Time'
+                        AT TIME ZONE 'UTC'
+                ) AS DATETIME2(3)
+            )
+            AND Deadline < CAST(
+                (
+                    CAST(
+                        DATEADD(
+                            DAY, 7,
+                            CAST(
+                                SYSUTCDATETIME() AT TIME ZONE 'UTC'
+                                    AT TIME ZONE 'Eastern Standard Time'
+                                AS DATE
+                            )
+                        ) AS DATETIME2(3)
+                    ) AT TIME ZONE 'Eastern Standard Time'
+                        AT TIME ZONE 'UTC'
+                ) AS DATETIME2(3)
+            )
+            THEN 1
+        END) AS DueIn7Days,
 
         -- Review Summary
         COUNT_BIG(CASE

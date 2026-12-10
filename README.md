@@ -102,6 +102,19 @@ The extraction system retrieves procurement opportunities from external platform
 
 Additional sources may be introduced in the future.
 
+### Python Extraction Engine
+
+The Python extraction process retrieves procurement data from the supported platforms.
+
+Its responsibilities include:
+
+- Accessing procurement sources.
+- Extracting available records.
+- Processing source data.
+- Identifying new and potentially updated opportunities.
+- Normalizing source-specific fields.
+- Preparing records for database ingestion.
+
 ### Field Normalization
 
 Different procurement sources use different column names for similar information.
@@ -1932,6 +1945,82 @@ Foreign keys enforce relationships between tables.
 Check constraints validate supported status values and numeric ranges.
 
 Application-level business rules remain necessary for workflow-specific validation.
+
+
+## Timezone and Date Handling
+
+### Overview
+
+The RFx Opportunity Hub uses:
+
+- **UTC** for database timestamp storage.
+- **Eastern Time (America/New_York)** for dashboard reporting.
+- **Source-defined timezone** for interpreting procurement deadlines before conversion.
+
+Azure SQL Server uses `Eastern Standard Time` as its Windows timezone identifier, which automatically handles Eastern Standard Time (EST) and Eastern Daylight Time (EDT).
+
+### Timestamp Storage
+
+| Field | Storage Convention |
+|---|---|
+| ExtractionRuns.StartedAt | UTC |
+| ExtractionRuns.CompletedAt | UTC |
+| Opportunities.FirstSeenAt | UTC |
+| Opportunities.LastSeenAt | UTC |
+| Opportunities.CreatedAt | UTC |
+| Opportunities.ModifiedAt | UTC |
+| OpportunityGroups.ModifiedAt | UTC |
+| OpportunityGroupItems.LinkedAt | UTC |
+| OpportunityReviews.ReviewedAt | UTC |
+| Opportunities.PublishedDate | UTC when timezone is known |
+| Opportunities.Deadline | UTC when original timezone is known |
+| Opportunities.UpdatedDate | UTC when timezone is known |
+| OpportunityGroups.ExtractDate | Eastern calendar date |
+
+### Data Ingestion Requirements
+
+The Python extraction process should:
+
+1. Identify the original source timezone.
+2. Convert timezone-aware timestamps to UTC.
+3. Preserve the actual deadline instant.
+4. Avoid interpreting timezone-naive timestamps as UTC without confirmation.
+5. Preserve date-only deadlines as calendar dates until their meaning is established.
+6. Populate operational timestamps in UTC.
+
+### Power Apps Reporting
+
+Dashboard calculations use Eastern Time:
+
+| KPI | Reporting Rule |
+|---|---|
+| New Today | Opportunities first discovered on the current Eastern calendar date |
+| Due in 7 Days | Opportunities due today or during the next six Eastern calendar dates |
+| DueInDays | Difference between the deadline's Eastern date and today's Eastern date |
+| Last Run | UTC timestamp, converted for display where appropriate |
+
+### SQL Timezone Conversion
+
+```sql
+SELECT
+    SYSUTCDATETIME() AS CurrentUTC,
+    SYSUTCDATETIME()
+        AT TIME ZONE 'UTC'
+        AT TIME ZONE 'Eastern Standard Time'
+        AS CurrentEasternTime;
+```
+
+### Important Assumptions
+
+- `DATETIME2` does not retain timezone information.
+- The current SQL views assume stored deadline timestamps are UTC.
+- A source-specific timezone strategy is required before production ingestion.
+- Date-only deadlines must not automatically be interpreted as midnight UTC.
+- Historical timestamps imported from SQLite require timezone validation.
+
+### Open Decision
+
+The extraction team must confirm whether source deadlines contain timezone offsets, local times, or date-only values.
 
 ---
 
