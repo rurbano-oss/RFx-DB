@@ -22,9 +22,11 @@ BEGIN
     SET NOCOUNT ON;
 
     -- Validate pagination
-    IF @PageNumber < 1
-       OR @PageSize < 1
-       OR @PageSize > 100
+    IF @PageNumber IS NULL
+        OR @PageNumber < 1
+        OR @PageSize IS NULL
+        OR @PageSize < 1
+        OR @PageSize > 100
     BEGIN
         THROW 50001, 'Invalid pagination parameters.', 1;
     END;
@@ -91,37 +93,44 @@ BEGIN
     NumberedGroups AS (
         SELECT
             *,
-            COUNT_BIG(*) OVER () AS TotalRecords,
-
             ROW_NUMBER() OVER (
                 ORDER BY ExtractDate DESC, GroupID DESC
             ) AS RowNum
-
+        FROM FilteredGroups
+    ),
+    PaginationMetadata AS (
+        SELECT COUNT_BIG(*) AS TotalRecords
         FROM FilteredGroups
     )
     SELECT
-        GroupID,
-        RunID,
-        ExtractDate,
-        SourceID,
-        SourceName,
-        OpportunityCount,
-        GroupStatus,
-        ModifiedBy,
-        ModifiedAt,
-        ExtractionStartedAt,
-        ExtractionCompletedAt,
-        ExtractionStatus,
-        TotalRecords,
+        g.GroupID,
+        g.RunID,
+        g.ExtractDate,
+        g.SourceID,
+        g.SourceName,
+        g.OpportunityCount,
+        g.GroupStatus,
+        g.ModifiedBy,
+        g.ModifiedAt,
+        g.ExtractionStartedAt,
+        g.ExtractionCompletedAt,
+        g.ExtractionStatus,
+
+        m.TotalRecords,
         @PageNumber AS PageNumber,
-        @PageSize AS PageSize
+        @PageSize AS PageSize,
 
-    FROM NumberedGroups
+        CAST(
+            CASE WHEN g.GroupID IS NULL THEN 0 ELSE 1 END
+            AS BIT
+        ) AS HasData
 
-    WHERE RowNum > @Offset
-      AND RowNum <= @Offset + @PageSize
+    FROM PaginationMetadata AS m
+    LEFT JOIN NumberedGroups AS g
+        ON g.RowNum > @Offset
+       AND g.RowNum <= @Offset + @PageSize
 
-    ORDER BY RowNum;
+    ORDER BY g.RowNum;
 END;
 GO
 
@@ -148,9 +157,12 @@ BEGIN
         THROW 50003, 'Valid GroupID is required.', 1;
     END;
 
-    IF @PageNumber < 1
-       OR @PageSize < 1
-       OR @PageSize > 100
+    -- Validate pagination parameters
+    IF @PageNumber IS NULL
+        OR @PageNumber < 1
+        OR @PageSize IS NULL
+        OR @PageSize < 1
+        OR @PageSize > 100
     BEGIN
         THROW 50004, 'Invalid pagination parameters.', 1;
     END;
@@ -235,52 +247,61 @@ BEGIN
     NumberedOpportunities AS (
         SELECT
             *,
-            COUNT_BIG(*) OVER () AS TotalRecords,
-
             ROW_NUMBER() OVER (
                 ORDER BY OpportunityID DESC
             ) AS RowNum
-
+        FROM FilteredOpportunities
+    ),
+    PaginationMetadata AS (
+        SELECT COUNT_BIG(*) AS TotalRecords
         FROM FilteredOpportunities
     )
     SELECT
-        GroupID,
-        ExtractDate,
-        GroupStatus,
-        OpportunityID,
-        SourceRowID,
-        Agency,
-        SolicitationID,
-        Title,
-        Description,
-        Category,
-        Division,
-        ProcurementType,
-        RFxType,
-        PublishedDate,
-        Deadline,
-        DueInDays,
-        OpportunityURL,
-        UpdatedDate,
-        SourceID,
-        SourceName,
-        SourceURL,
-        ReviewStatus,
-        AnalysisStatus,
-        ReasonForInclusion,
-        LinkedAt,
-        FirstSeenAt,
-        LastSeenAt,
-        ModifiedAt,
-        TotalRecords,
+        o.GroupID,
+        o.ExtractDate,
+        o.GroupStatus,
+        o.OpportunityID,
+        o.SourceRowID,
+        o.Agency,
+        o.SolicitationID,
+        o.Title,
+        o.Description,
+        o.Category,
+        o.Division,
+        o.ProcurementType,
+        o.RFxType,
+        o.PublishedDate,
+        o.Deadline,
+        o.DueInDays,
+        o.OpportunityURL,
+        o.UpdatedDate,
+        o.SourceID,
+        o.SourceName,
+        o.SourceURL,
+        o.ReviewStatus,
+        o.AnalysisStatus,
+        o.ReasonForInclusion,
+        o.LinkedAt,
+        o.FirstSeenAt,
+        o.LastSeenAt,
+        o.ModifiedAt,
+
+        m.TotalRecords,
         @PageNumber AS PageNumber,
-        @PageSize AS PageSize
+        @PageSize AS PageSize,
 
-    FROM NumberedOpportunities
+        CAST(
+            CASE
+                WHEN o.OpportunityID IS NULL THEN 0
+                ELSE 1
+            END AS BIT
+        ) AS HasData
 
-    WHERE RowNum > @Offset
-      AND RowNum <= @Offset + @PageSize
+    FROM PaginationMetadata AS m
+    LEFT JOIN NumberedOpportunities AS o
+        ON o.RowNum > @Offset
+       AND o.RowNum <= @Offset + @PageSize
 
-    ORDER BY RowNum;
+    ORDER BY o.RowNum;
 END;
 GO
