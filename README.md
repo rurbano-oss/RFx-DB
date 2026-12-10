@@ -3,39 +3,18 @@
 
 ## 1. Project Overview
 
-The **IBC RFx Opportunity Hub** is a Microsoft Power Apps application designed to centralize procurement opportunities extracted from multiple public procurement sources.
+The **IBC RFx Opportunity Hub** is an internal application designed to centralize procurement opportunities collected from multiple procurement platforms.
 
-This repository contains the proposed Azure SQL database schema, indexes, views, and migration scripts.
+### Database Components
 
-### Project Objectives
+| Component | Count |
+|---|---:|
+| Tables | 7 |
+| Explicit Performance Indexes | 9 |
+| SQL Views | 3 |
+| Stored Procedures | 2 |
 
-- Replace SharePoint Lists with Azure SQL Database.
-- Store consolidated RFx opportunity information.
-- Support the 16 standardized extraction fields.
-- Track procurement extraction runs.
-- Organize opportunities into extraction groups.
-- Support opportunity review decisions.
-- Maintain historical review records.
-- Support efficient filtering, searching, and pagination.
-- Provide SQL views optimized for Power Apps.
-
-### Technology Stack
-
-| Component | Technology |
-|---|---|
-| Application | Microsoft Power Apps Canvas App |
-| Database | Azure SQL Database |
-| Extraction | Python / Playwright |
-| Existing extraction storage | SQLite |
-| Database scripts | T-SQL |
-| Version control | GitHub |
-| SQL editor | VS Code / SQL Server extension |
-
-### Project Status
-
-**Design Stage — Version 1.0**
-
-The initial schema is proposed and requires final approval of ingestion rules, unique identifiers, and field mappings.
+Primary-key and unique-constraint indexes are additional to the nine explicitly defined performance indexes.
 
 ---
 
@@ -49,100 +28,136 @@ ibc-rfx-database/
 │   └── 002_create_indexes.sql
 ├── views/
 │   └── 003_create_views.sql
+├── procedures/
+│   └── 004_pagination.sql
 ├── migrations/
 └── README.md
 ```
 
-### Folder Descriptions
+### 2.1 Folder Descriptions
 
 | Folder | Description |
 |---|---|
-| `schema/` | SQL table definitions, primary keys, foreign keys, and constraints |
-| `indexes/` | Indexes for search performance, filtering, sorting, and pagination |
-| `views/` | Read-oriented SQL views for Power Apps |
-| `migrations/` | Future data migration and schema upgrade scripts |
+| schema | Table definitions, columns, keys, and constraints |
+| indexes | Database indexes for query optimization |
+| views | Read-oriented SQL views for Power Apps |
+| procedures | Stored procedures for server-side data retrieval |
+| migrations | Future schema changes and data migrations |
 
-### Script Execution Order
+### 2.2 Deployment Sequence
+
+Execute the SQL scripts in the following order:
 
 1. `schema/001_create_tables.sql`
 2. `indexes/002_create_indexes.sql`
 3. `views/003_create_views.sql`
+4. `procedures/004_pagination.sql`
 
-The scripts must be executed against the intended Azure SQL database in this order because indexes and views depend on existing tables.
+The execution order matters because indexes reference tables, views reference tables, and procedures reference views.
 
 ---
 
-## 3. System Architecture
+# 3. System Architecture
 
-The application separates procurement extraction, persistent data storage, and user interaction.
+## 3.1 Architecture Diagram
 
 ```mermaid
 flowchart TD
-    A["Procurement Sources
-    PASSPort / CROL / SAM.gov"] --> B["Python Extraction Engine"]
+    A["Procurement Sources"] --> B["Python Extraction Engine"]
 
-    B --> C["Field Normalization
-    64 aliases → 16 consolidated fields"]
+    B --> C["Field Normalization"]
 
     C --> D["Azure SQL Database"]
 
     D --> E["SQL Tables"]
+
     E --> F["SQL Views"]
 
-    F --> G["Power Apps Canvas App"]
+    F --> G["Pagination Stored Procedures"]
 
-    G --> H["RFx Overview"]
-    G --> I["RFx Opportunity Groups"]
-    G --> J["RFx Catalog"]
+    G --> H["Power Apps Canvas App"]
 
-    G --> K["Review Actions"]
-    K --> L["Transactional Database Updates"]
-    L --> D
+    F --> H
+
+    H --> I["RFx Overview"]
+    H --> J["RFx Opportunity Groups"]
+    H --> K["RFx Catalog"]
+
+    H --> L["Opportunity Review Actions"]
+
+    L --> M["Authorized Database Write Operation"]
+
+    M --> D
 ```
 
-### Diagram Description
+## 3.2 Architecture Description
 
-1. **Procurement Sources** — External platforms provide procurement opportunities.
-2. **Python Extraction Engine** — Mohan's extraction process retrieves source records.
-3. **Field Normalization** — Source-specific column names are mapped to standardized fields.
-4. **Azure SQL Database** — Stores normalized opportunities and operational information.
-5. **SQL Tables** — Maintain structured, related records.
-6. **SQL Views** — Expose simplified read models for Power Apps.
-7. **Power Apps** — Displays dashboards, groups, and opportunities.
-8. **Review Actions** — Authorized users update decisions through a transactional operation.
+### Procurement Sources
 
-The exact ingestion implementation will be confirmed with the extraction team.
+The extraction system retrieves procurement opportunities from external platforms, including:
+
+- PASSPort
+- CROL
+- SAM.gov
+
+Additional sources may be introduced in the future.
+
+### Field Normalization
+
+Different procurement sources use different column names for similar information.
+
+For example:
+
+| Source Field | Standard Field |
+|---|---|
+| RFP Number | Solicitation ID |
+| RFQ Number | Solicitation ID |
+| Bid Number | Solicitation ID |
+| Issue Date | Published Date |
+| Release Date | Published Date |
+
+The extraction layer performs field normalization before inserting records into Azure SQL.
+
+The optional `FieldMappings` table can document these mappings or support future configuration-based mapping.
+
+### Azure SQL Database
+
+Stores normalized procurement information, extraction results, opportunity groups, and review history.
+
+### SQL Views
+
+Provide reusable read models that combine information from multiple tables.
+
+### Stored Procedures
+
+Execute server-side filtering and pagination for large datasets.
+
+### Power Apps Canvas App
+
+Provides the user-facing application, including:
+
+- RFx Opportunity Overview
+- RFx Opportunity Groups
+- RFx Catalog
+- Opportunity Details and Reviews
 
 ---
 
-## 4. Database Tables
+# 4. Entity Relationship Diagram
 
-The proposed database contains seven tables.
-
-| No. | Table | Purpose |
-|---|---|---|
-| 1 | `Sources` | Procurement source configuration |
-| 2 | `ExtractionRuns` | Extraction execution history |
-| 3 | `OpportunityGroups` | Group extracted opportunities by run |
-| 4 | `Opportunities` | Master opportunity records |
-| 5 | `OpportunityGroupItems` | Group-to-opportunity association |
-| 6 | `OpportunityReviews` | Review decision history |
-| 7 | `FieldMappings` | Optional extraction field aliases |
-
----
-
-## 5. Entity Relationship Diagram
+## 4.1 Complete ERD
 
 ```mermaid
 erDiagram
-    Sources ||--o{ ExtractionRuns : executes
+    Sources ||--o{ ExtractionRuns : has
     Sources ||--o{ Opportunities : provides
     Sources |o--o{ FieldMappings : configures
 
     ExtractionRuns ||--o{ OpportunityGroups : creates
 
     OpportunityGroups ||--o{ OpportunityGroupItems : contains
-    Opportunities ||--o{ OpportunityGroupItems : belongs_to
+
+    Opportunities ||--o{ OpportunityGroupItems : included_in
 
     Opportunities ||--o{ OpportunityReviews : has
 
@@ -182,9 +197,11 @@ erDiagram
         string Agency
         string SolicitationID
         string Title
+        datetime Deadline
         string ReviewStatus
         string AnalysisStatus
-        datetime Deadline
+        datetime FirstSeenAt
+        datetime LastSeenAt
     }
 
     OpportunityGroupItems {
@@ -212,52 +229,70 @@ erDiagram
     }
 ```
 
-### ERD Description
+## 4.2 Relationship Summary
 
-- One source can have multiple extraction runs.
-- One source can publish multiple opportunities.
-- One extraction run can produce multiple opportunity groups.
-- One opportunity group can contain multiple opportunities.
-- One opportunity can appear in multiple groups.
-- One opportunity can have multiple historical review records.
-- Field mappings can be global or source-specific.
+| Parent | Child | Relationship |
+|---|---|---|
+| Sources | ExtractionRuns | One-to-Many |
+| Sources | Opportunities | One-to-Many |
+| Sources | FieldMappings | Optional One-to-Many |
+| ExtractionRuns | OpportunityGroups | One-to-Many |
+| OpportunityGroups | OpportunityGroupItems | One-to-Many |
+| Opportunities | OpportunityGroupItems | One-to-Many |
+| Opportunities | OpportunityReviews | One-to-Many |
 
-The group membership structure preserves which opportunities were included in each extraction group. It does **not** preserve historical versions of all opportunity field values.
+### Group Membership Relationship
+
+`OpportunityGroups` and `Opportunities` have a many-to-many relationship through `OpportunityGroupItems`.
+
+An opportunity can appear in multiple extraction groups without duplicating the current master record.
+
+**Design assumption:** The relationship supports repeated extraction of the same opportunity. The extraction team's exact grouping and deduplication rules require confirmation.
 
 ---
 
-# 6. Detailed Table Specifications
+# 5. Database Tables
 
-## 6.1 Sources
+## 5.1 Table Summary
+
+| No. | Table | Purpose |
+|---|---|---|
+| 1 | Sources | Procurement source information |
+| 2 | ExtractionRuns | Extraction execution history |
+| 3 | OpportunityGroups | Groups produced from extractions |
+| 4 | Opportunities | Master opportunity data |
+| 5 | OpportunityGroupItems | Group and opportunity associations |
+| 6 | OpportunityReviews | Opportunity review history |
+| 7 | FieldMappings | Optional field normalization configuration |
+
+---
+
+## 5.2 Sources
 
 ### Purpose
 
-Stores information about the procurement websites monitored by the extraction system.
-
-Examples:
-
-- PASSPort
-- CROL
-- SAM.gov
+The `Sources` table stores the procurement platforms monitored by the extraction process.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| SourceID | INT IDENTITY | No | Primary key |
-| SourceName | NVARCHAR(150) | No | Unique procurement source name |
-| SourceURL | NVARCHAR(2048) | Yes | Main source website |
-| IsActive | BIT | No | Indicates active source |
-| CreatedAt | DATETIME2(3) | No | Record creation time in UTC |
+| SourceID | INT IDENTITY | Yes | Primary key |
+| SourceName | NVARCHAR(150) | Yes | Unique source name |
+| SourceURL | NVARCHAR(2048) | No | Source website |
+| IsActive | BIT | Yes | Indicates active source |
+| CreatedAt | DATETIME2(3) | Yes | Creation timestamp (UTC) |
 
 ### Constraints
 
-- `PK_Sources`: Primary key on `SourceID`.
-- `UQ_Sources_SourceName`: Prevents duplicate source names.
-- `DF_Sources_IsActive`: Defaults to 1.
-- `DF_Sources_CreatedAt`: Defaults to current UTC timestamp.
+| Constraint | Description |
+|---|---|
+| PK_Sources | Primary key on SourceID |
+| UQ_Sources_SourceName | Unique source name |
+| DF_Sources_IsActive | Defaults to 1 |
+| DF_Sources_CreatedAt | Defaults to current UTC timestamp |
 
-### Example
+### Example Data
 
 | SourceID | SourceName | IsActive |
 |---|---|---|
@@ -267,57 +302,54 @@ Examples:
 
 ### Relationships
 
-- `Sources → ExtractionRuns`: One-to-Many.
-- `Sources → Opportunities`: One-to-Many.
-- `Sources → FieldMappings`: Optional One-to-Many.
+The SourceID is referenced by:
+
+- ExtractionRuns
+- Opportunities
+- FieldMappings
 
 ---
 
-## 6.2 ExtractionRuns
+## 5.3 ExtractionRuns
 
 ### Purpose
 
-Stores execution information for each extraction run.
+The `ExtractionRuns` table stores information about every extraction execution.
 
-It distinguishes:
-
-- Successful execution with new or updated records.
-- Successful execution with no new records.
-- Failed execution.
-- Currently running extraction.
+It provides the information needed for the Extraction Summary dashboard.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| RunID | BIGINT IDENTITY | No | Primary key |
-| SourceID | INT | No | Procurement source |
-| StartedAt | DATETIME2(3) | No | Extraction start timestamp |
-| CompletedAt | DATETIME2(3) | Yes | Completion timestamp |
-| RunStatus | NVARCHAR(30) | No | Execution status |
-| RecordsExtracted | INT | No | Total extracted record count |
-| NewRecords | INT | No | New records detected |
-| UpdatedRecords | INT | No | Changed existing records |
-| ErrorMessage | NVARCHAR(MAX) | Yes | Error details |
+| RunID | BIGINT IDENTITY | Yes | Primary key |
+| SourceID | INT | Yes | Related procurement source |
+| StartedAt | DATETIME2(3) | Yes | Execution start |
+| CompletedAt | DATETIME2(3) | No | Execution completion |
+| RunStatus | NVARCHAR(30) | Yes | Extraction status |
+| RecordsExtracted | INT | Yes | Extracted record count |
+| NewRecords | INT | Yes | Newly discovered records |
+| UpdatedRecords | INT | Yes | Updated existing records |
+| ErrorMessage | NVARCHAR(MAX) | No | Error details |
 
-### Allowed RunStatus Values
+### Supported Statuses
 
-| Status | Meaning |
+| Status | Description |
 |---|---|
-| Running | Extraction is in progress |
-| Success | Extraction completed with applicable records |
-| NoNewRecords | Extraction completed without new or updated records |
-| Failed | Extraction encountered a failure |
+| Running | Execution is in progress |
+| Success | Execution completed successfully |
+| NoNewRecords | Completed without new records |
+| Failed | Execution encountered an error |
 
 ### Constraints
 
-- Primary key on `RunID`.
-- Foreign key to `Sources.SourceID`.
-- Run status validation.
-- Nonnegative record counts.
-- Completion time must not precede start time.
+- Primary key on RunID.
+- Foreign key to Sources.
+- Status must be one of the supported values.
+- Record counts must not be negative.
+- Completion time cannot be earlier than start time.
 
-### Example
+### Example Data
 
 | RunID | SourceID | RunStatus | NewRecords | UpdatedRecords |
 |---|---|---|---|---|
@@ -327,45 +359,48 @@ It distinguishes:
 
 ### Power Apps Usage
 
-Used by the Home Overview Extraction Summary:
+Supports:
 
-- Successful
-- No New Records
-- Failed
-- Last Run
-- Last Successful Extraction
-- Success Rate
+- Successful extraction count.
+- No New Records count.
+- Failed extraction count.
+- Last extraction run.
+- Last successful extraction.
+- Extraction success rate.
 
 ---
 
-## 6.3 OpportunityGroups
+## 5.4 OpportunityGroups
 
 ### Purpose
 
-Groups procurement opportunities associated with an extraction execution.
+The `OpportunityGroups` table represents a collection of opportunities associated with an extraction execution.
 
-This supports the RFx Opportunity Groups page.
+It supports Screen B: RFx Opportunity Groups.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| GroupID | BIGINT IDENTITY | No | Primary key |
-| RunID | BIGINT | No | Associated extraction run |
-| ExtractDate | DATE | No | Group extraction date |
-| GroupStatus | NVARCHAR(30) | No | Open or Closed |
-| ModifiedBy | NVARCHAR(255) | Yes | Last modifying user/process |
-| ModifiedAt | DATETIME2(3) | No | Last modification timestamp |
+| GroupID | BIGINT IDENTITY | Yes | Primary key |
+| RunID | BIGINT | Yes | Related extraction run |
+| ExtractDate | DATE | Yes | Extraction date |
+| GroupStatus | NVARCHAR(30) | Yes | Group status |
+| ModifiedBy | NVARCHAR(255) | No | Last modifying user/process |
+| ModifiedAt | DATETIME2(3) | Yes | Last modification timestamp |
 
-### Allowed GroupStatus Values
+### Supported Statuses
 
 - Open
 - Closed
 
 ### Relationships
 
-- Each group belongs to an extraction run.
-- Each group contains opportunities through `OpportunityGroupItems`.
+Each opportunity group belongs to an extraction run.
+
+The extraction run identifies the procurement source.
+
+A group contains opportunities through the OpportunityGroupItems table.
 
 ### Example
 
@@ -374,74 +409,71 @@ This supports the RFx Opportunity Groups page.
 | 1001 | 100 | 2026-12-10 | Open |
 | 1002 | 101 | 2026-12-10 | Open |
 
-### Power Apps Usage
+### Screen B Mapping
 
-The RFx Opportunity Groups page displays:
+| UI Field | Database Source |
+|---|---|
+| OG ID | GroupID |
+| Extract Date | ExtractDate |
+| Source | ExtractionRuns → Sources |
+| Count | OpportunityGroupItems |
+| Status | GroupStatus |
+| Modified By | ModifiedBy |
+| Modified Date & Time | ModifiedAt |
 
-- OG ID
-- Extract Date
-- Source
-- Opportunity Count
-- Status
-- View Opportunities
-- Modified By
-- Modified Date & Time
-
-`Source` is obtained through `ExtractionRuns`.
-
-`OpportunityCount` is calculated using associated records.
+The opportunity count is calculated rather than stored.
 
 ---
 
-## 6.4 Opportunities
+## 5.5 Opportunities
 
 ### Purpose
 
-The main table holding normalized procurement opportunity information.
+The `Opportunities` table stores normalized procurement opportunities.
 
-It represents the current master opportunity record.
+It represents the current master record for each identified opportunity.
 
 ### Identification Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| OpportunityID | BIGINT IDENTITY | No | Internal primary key |
-| SourceID | INT | No | Related procurement source |
-| SourceRowID | NVARCHAR(100) | Yes | Original source record identifier |
+| OpportunityID | BIGINT IDENTITY | Yes | Internal primary key |
+| SourceID | INT | Yes | Procurement source |
+| SourceRowID | NVARCHAR(100) | No | Original source record identifier |
 
-### Consolidated Business Columns
+### Standardized Business Columns
 
-| Field | SQL Column | Type |
+| Column | Data Type | Description |
 |---|---|---|
-| Agency | Agency | NVARCHAR(300) |
-| Solicitation ID | SolicitationID | NVARCHAR(255) |
-| Title | Title | NVARCHAR(1000) |
-| Description | Description | NVARCHAR(MAX) |
-| Category | Category | NVARCHAR(255) |
-| Division | Division | NVARCHAR(255) |
-| Procurement Type | ProcurementType | NVARCHAR(150) |
-| RFx Type | RFxType | NVARCHAR(100) |
-| Published Date | PublishedDate | DATETIME2(3) |
-| Deadline | Deadline | DATETIME2(3) |
-| Opportunity URL | OpportunityURL | NVARCHAR(2048) |
-| Updated Date | UpdatedDate | DATETIME2(3) |
+| Agency | NVARCHAR(300) | Procurement agency |
+| SolicitationID | NVARCHAR(255) | Solicitation identifier |
+| Title | NVARCHAR(1000) | Opportunity title |
+| Description | NVARCHAR(MAX) | Opportunity details |
+| Category | NVARCHAR(255) | Procurement category |
+| Division | NVARCHAR(255) | Agency division |
+| ProcurementType | NVARCHAR(150) | Procurement method |
+| RFxType | NVARCHAR(100) | RFP, RFQ, RFI, etc. |
+| PublishedDate | DATETIME2(3) | Publication date |
+| Deadline | DATETIME2(3) | Submission deadline |
+| OpportunityURL | NVARCHAR(2048) | Direct opportunity URL |
+| UpdatedDate | DATETIME2(3) | Source-provided update date |
 
-All these business columns are nullable in the current proposed schema to accommodate incomplete source records.
+These business columns are nullable in the current proposed schema.
 
 ### Workflow Columns
 
-| Column | Type | Default | Description |
+| Column | Data Type | Default | Description |
 |---|---|---|---|
 | ReviewStatus | NVARCHAR(30) | TBD | Current review decision |
-| AnalysisStatus | NVARCHAR(30) | NotStarted | Analysis progress |
+| AnalysisStatus | NVARCHAR(30) | NotStarted | Current analysis progress |
 
-ReviewStatus values:
+### ReviewStatus Values
 
 - TBD
 - Analyze
 - Skip
 
-AnalysisStatus values:
+### AnalysisStatus Values
 
 - NotStarted
 - InProgress
@@ -449,74 +481,86 @@ AnalysisStatus values:
 
 ### Tracking Columns
 
-| Column | Type | Description |
+| Column | Data Type | Description |
 |---|---|---|
-| FirstSeenAt | DATETIME2(3) | First time discovered |
-| LastSeenAt | DATETIME2(3) | Most recent encounter |
+| FirstSeenAt | DATETIME2(3) | Initial discovery timestamp |
+| LastSeenAt | DATETIME2(3) | Latest encounter timestamp |
 | CreatedAt | DATETIME2(3) | Database creation timestamp |
 | ModifiedAt | DATETIME2(3) | Last database modification |
 
-### 16-Field Mapping Notes
+### Handling the 16 Consolidated Fields
 
-The original extraction specification contains 16 consolidated fields.
+| Original Field | Database Implementation |
+|---|---|
+| Row ID | SourceRowID |
+| Agency | Agency |
+| Solicitation ID | SolicitationID |
+| Title | Title |
+| Description | Description |
+| Category | Category |
+| Division | Division |
+| Procurement Type | ProcurementType |
+| RFx Type | RFxType |
+| Due in | Calculated from Deadline |
+| Published Date | PublishedDate |
+| Deadline | Deadline |
+| Opportunity URL | OpportunityURL |
+| Updated Date | UpdatedDate |
+| Source Name | Retrieved from Sources |
+| Source URL | Retrieved from Sources |
 
-Three are handled differently:
+### Duplicate Identification
 
-- **Due in** — Calculated in the catalog view from Deadline.
-- **Source Name** — Retrieved through Sources.
-- **Source URL** — Retrieved through Sources.
+The authoritative business matching key is not yet finalized.
 
-The external Row ID is represented by `SourceRowID`. The internal Azure SQL primary key is `OpportunityID`.
-
-### Duplicate Handling
-
-The current design does not enforce a unique business identifier.
-
-The extraction team must confirm whether uniqueness is determined by:
+Candidate keys include:
 
 - SourceID + SourceRowID
 - SourceID + SolicitationID
-- Another source-specific composite identifier
+- A source-specific composite identifier
 
-Once confirmed, an appropriate unique constraint or index should be added.
+A unique business index should be introduced only after uniqueness and NULL-handling rules are confirmed.
 
 ### Power Apps Usage
 
-Provides data for:
+This table supports:
 
 - New Today
 - Pending Review
 - Under Analysis
 - Due in 7 Days
+- Review Summary
 - RFx Catalog
 - Opportunity Details
 
 ---
 
-## 6.5 OpportunityGroupItems
+## 5.6 OpportunityGroupItems
 
 ### Purpose
 
-Connects opportunity groups to the opportunities they contain.
+The `OpportunityGroupItems` table connects opportunities to their extraction groups.
 
-This is a many-to-many association table.
+It enables one opportunity to be associated with multiple groups.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| GroupID | BIGINT | No | Foreign key to OpportunityGroups |
-| OpportunityID | BIGINT | No | Foreign key to Opportunities |
-| ReasonForInclusion | NVARCHAR(MAX) | Yes | Why record was included |
-| LinkedAt | DATETIME2(3) | No | Association timestamp |
+| GroupID | BIGINT | Yes | Group foreign key |
+| OpportunityID | BIGINT | Yes | Opportunity foreign key |
+| ReasonForInclusion | NVARCHAR(MAX) | No | Reason for inclusion |
+| LinkedAt | DATETIME2(3) | Yes | Association timestamp |
 
-### Composite Primary Key
+### Primary Key
+
+The table uses a composite primary key:
 
 ```sql
 PRIMARY KEY (GroupID, OpportunityID)
 ```
 
-This prevents the same opportunity from appearing twice within one group.
+This prevents the same opportunity from being linked twice to the same group.
 
 ### Example
 
@@ -530,114 +574,102 @@ This prevents the same opportunity from appearing twice within one group.
 
 ```mermaid
 flowchart TD
-    G["OpportunityGroups
-    GroupID (PK)"]
-
-    GI["OpportunityGroupItems
-    GroupID (PK, FK)
-    OpportunityID (PK, FK)"]
-
-    O["Opportunities
-    OpportunityID (PK)"]
-
-    G --> GI
-    O --> GI
+    A["OpportunityGroups"] --> B["OpportunityGroupItems"]
+    C["Opportunities"] --> B
 ```
 
-### Important Limitation
+### Historical Data Limitation
 
-This table records historical group membership, not complete historical snapshots.
+The association records which opportunities appeared in which group.
 
-If an opportunity's deadline is later updated, previous groups will show the latest deadline when joined to the current master record.
+It does not preserve historical values of every opportunity field.
 
-Full historical snapshots would require an additional version/history design.
+For example, if the master opportunity's deadline changes, older groups will display the current deadline unless a separate snapshot mechanism is introduced.
 
 ---
 
-## 6.6 OpportunityReviews
+## 5.7 OpportunityReviews
 
 ### Purpose
 
-Stores historical review decisions for individual opportunities.
+Stores historical review decisions for each procurement opportunity.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| ReviewID | BIGINT IDENTITY | No | Primary key |
-| OpportunityID | BIGINT | No | Reviewed opportunity |
-| ReviewDecision | NVARCHAR(30) | No | TBD, Analyze, or Skip |
-| ReviewedBy | NVARCHAR(255) | Yes | Reviewer identifier |
-| Comments | NVARCHAR(MAX) | Yes | Review notes |
-| ReviewedAt | DATETIME2(3) | No | Review timestamp |
+| ReviewID | BIGINT IDENTITY | Yes | Primary key |
+| OpportunityID | BIGINT | Yes | Related opportunity |
+| ReviewDecision | NVARCHAR(30) | Yes | Review decision |
+| ReviewedBy | NVARCHAR(255) | No | Reviewer identifier |
+| Comments | NVARCHAR(MAX) | No | Review comments |
+| ReviewedAt | DATETIME2(3) | Yes | Review timestamp |
 
 ### Relationship
+
+One opportunity can have multiple review records.
 
 ```mermaid
 flowchart TD
     A["Opportunities
-    OpportunityID (PK)
-    ReviewStatus"]
-
-    B["OpportunityReviews
-    ReviewID (PK)
-    OpportunityID (FK)
-    ReviewDecision
-    ReviewedAt"]
-
-    A -->|"1 to many"| B
+    OpportunityID PK"] -->|"1 : N"| B["OpportunityReviews
+    ReviewID PK
+    OpportunityID FK"]
 ```
 
-### Review Behavior
+### Example
 
-The current decision is stored in `Opportunities.ReviewStatus`.
+| ReviewID | OpportunityID | ReviewDecision |
+|---|---|---|
+| 1 | 501 | TBD |
+| 2 | 501 | Analyze |
 
-Each recorded review action is stored in `OpportunityReviews`.
+### Review Update Process
 
 When a review decision changes:
 
-1. Update the current opportunity status.
-2. Insert a new history record.
-3. Commit both changes in one database transaction.
-4. Refresh the user interface.
+1. Update Opportunities.ReviewStatus.
+2. Insert a new OpportunityReviews record.
+3. Commit the operations in one transaction.
+4. Refresh the opportunity details and review history.
 
-The application should avoid separate uncoordinated writes that could cause the status and history to become inconsistent.
+### Power Apps UI
 
-### Power Apps Usage
+Review history is intended to appear inside the Opportunity Details interface.
 
-In Opportunity Details:
+The UI can display:
 
-- Current Review Decision
-- Review Comments
-- Reviewer
-- Review Date
-- Review History Timeline
+- Current review decision.
+- Reviewer.
+- Review timestamp.
+- Review comments.
+- Previous decisions.
 
 ---
 
-## 6.7 FieldMappings (Optional)
+## 5.8 FieldMappings (Optional)
 
 ### Purpose
 
-Documents how original extraction column names map to standardized database fields.
+Stores mappings between source-specific extraction column names and the standardized fields.
 
-Mohan's Python extraction script currently performs field-name normalization.
+The Python extraction layer currently performs normalization.
 
-This table is optional and does not automatically transform incoming records.
+This table can serve as documentation or future configuration.
 
 ### Columns
 
-| Column | Type | Nullable | Description |
+| Column | Data Type | Required | Description |
 |---|---|---|---|
-| MappingID | INT IDENTITY | No | Primary key |
-| SourceID | INT | Yes | Optional source-specific mapping |
-| OriginalFieldName | NVARCHAR(255) | No | Original field name |
-| ConsolidatedFieldName | NVARCHAR(100) | No | Standard target name |
-| Priority | INT | No | Reserved precedence value |
-| IsActive | BIT | No | Mapping activation |
-| CreatedAt | DATETIME2(3) | No | Creation timestamp |
+| MappingID | INT IDENTITY | Yes | Primary key |
+| SourceID | INT | No | Optional source association |
+| OriginalFieldName | NVARCHAR(255) | Yes | Original field name |
+| ConsolidatedFieldName | NVARCHAR(100) | Yes | Standard field name |
+| Priority | INT | Yes | Mapping precedence metadata |
+| IsActive | BIT | Yes | Mapping status |
+| CreatedAt | DATETIME2(3) | Yes | Creation timestamp |
 
-### Examples
+### Example
 
 | OriginalFieldName | ConsolidatedFieldName |
 |---|---|
@@ -659,163 +691,176 @@ flowchart TD
     F["Release Date"] --> G
 ```
 
-### Implementation Note
+### Important
 
-The source of truth for field mappings must be agreed with the extraction team.
+The FieldMappings table does not automatically transform data.
 
-Possible approaches:
+If the application later uses SQL-managed mappings, the extraction process must explicitly read and apply them.
 
-- Maintain mapping rules exclusively in Python.
-- Store mapping definitions in SQL and load them into Python.
-- Use SQL mappings for documentation only.
-
-The application should not maintain two independently editable mapping definitions without a synchronization strategy.
+Until then, the Python normalization logic remains the operational source of truth.
 
 ---
 
-# 7. Database Indexes
+# 6. Database Indexes
 
 Indexes are defined in:
 
 `indexes/002_create_indexes.sql`
 
-Indexes improve database searches and joins, but they consume storage and add overhead to INSERT and UPDATE operations.
+## 6.1 Index Summary
 
-## 7.1 Index Summary
-
-| Index | Table | Columns | Purpose |
+| No. | Index | Table | Purpose |
 |---|---|---|---|
-| IX_ExtractionRuns_Source_Started | ExtractionRuns | SourceID, StartedAt DESC | Source extraction history |
-| IX_OpportunityGroups_ExtractDate | OpportunityGroups | ExtractDate DESC, GroupID DESC | Group sorting and pagination |
-| IX_Opportunities_SourceRowID | Opportunities | SourceID, SourceRowID | Source record lookup |
-| IX_Opportunities_ReviewStatus | Opportunities | ReviewStatus, AnalysisStatus | Review dashboard filters |
-| IX_Opportunities_Deadline | Opportunities | Deadline | Deadline filtering |
-| IX_Opportunities_FirstSeenAt | Opportunities | FirstSeenAt | New Today KPI |
-| IX_OpportunityGroupItems_Opportunity | OpportunityGroupItems | OpportunityID | Reverse group membership lookup |
-| IX_OpportunityReviews_Opportunity | OpportunityReviews | OpportunityID, ReviewedAt DESC, ReviewID DESC | Review history |
-| IX_FieldMappings_Lookup | FieldMappings | OriginalFieldName, SourceID | Mapping lookup |
+| 1 | IX_ExtractionRuns_Source_Started | ExtractionRuns | Extraction history |
+| 2 | IX_OpportunityGroups_ExtractDate | OpportunityGroups | Group pagination |
+| 3 | IX_Opportunities_SourceRowID | Opportunities | Opportunity matching |
+| 4 | IX_Opportunities_ReviewStatus | Opportunities | Review filtering |
+| 5 | IX_Opportunities_Deadline | Opportunities | Deadline filtering |
+| 6 | IX_Opportunities_FirstSeenAt | Opportunities | New Today KPI |
+| 7 | IX_OpportunityGroupItems_Opportunity | OpportunityGroupItems | Reverse membership lookup |
+| 8 | IX_OpportunityReviews_Opportunity | OpportunityReviews | Review history |
+| 9 | IX_FieldMappings_Lookup | FieldMappings | Mapping lookup |
 
-## 7.2 Index Details
+## 6.2 Detailed Index Descriptions
 
-### Index 1 — Extraction Runs by Source and Time
+### Index 1 — IX_ExtractionRuns_Source_Started
 
-**Name:** `IX_ExtractionRuns_Source_Started`
+**Columns:** SourceID, StartedAt DESC
 
-Supports extraction history queries filtered by SourceID and sorted by StartedAt descending.
+Supports finding recent extraction executions for a selected source.
 
-Useful for identifying recent extraction activity for a particular procurement source.
+Typical use:
 
-### Index 2 — Opportunity Groups by Extraction Date
+- Extraction history.
+- Recent execution lookup.
+- Source-level monitoring.
 
-**Name:** `IX_OpportunityGroups_ExtractDate`
+### Index 2 — IX_OpportunityGroups_ExtractDate
 
-Supports ordering groups by newest extraction date, with GroupID as a deterministic tie-breaker.
+**Columns:** ExtractDate DESC, GroupID DESC
 
-Useful for Screen B filtering and pagination.
+Supports ordering groups by extraction date.
 
-### Index 3 — Opportunity Lookup by Source Row ID
+The GroupID serves as a deterministic tie-breaker.
 
-**Name:** `IX_Opportunities_SourceRowID`
+Typical use:
 
-A filtered non-unique index supporting lookup by SourceID and SourceRowID.
+- Screen B sorting.
+- Server-side pagination.
+- Recent group listings.
 
-It excludes NULL source row IDs.
+### Index 3 — IX_Opportunities_SourceRowID
 
-It can later be replaced by a unique index after the authoritative matching key is confirmed.
+**Columns:** SourceID, SourceRowID
 
-### Index 4 — Review Status
+A filtered non-unique index that excludes NULL SourceRowID values.
 
-**Name:** `IX_Opportunities_ReviewStatus`
+Supports matching newly extracted records against existing opportunities.
 
-Supports review-based filtering and analysis status queries.
+It does not by itself prevent duplicates.
 
-Useful for Pending Review, Under Analysis, and review-summary reporting.
+### Index 4 — IX_Opportunities_ReviewStatus
 
-### Index 5 — Opportunity Deadline
+**Columns:** ReviewStatus, AnalysisStatus
 
-**Name:** `IX_Opportunities_Deadline`
+Supports review and analysis filtering.
 
-Supports deadline range filtering.
+Typical use:
 
-Useful for the Due in 7 Days KPI and deadline-based searches.
+- Pending Review KPI.
+- Under Analysis KPI.
+- Review summary.
 
-### Index 6 — First Seen Timestamp
+### Index 5 — IX_Opportunities_Deadline
 
-**Name:** `IX_Opportunities_FirstSeenAt`
+**Column:** Deadline
 
-Supports date-range queries identifying newly discovered opportunities.
+Supports deadline-based range queries.
 
-Useful for New Today.
+Typical use:
 
-### Index 7 — Group Membership Reverse Lookup
+- Due in 7 Days.
+- Deadline filtering.
+- Upcoming opportunity lists.
 
-**Name:** `IX_OpportunityGroupItems_Opportunity`
+### Index 6 — IX_Opportunities_FirstSeenAt
 
-Supports identifying groups associated with a particular opportunity.
+**Column:** FirstSeenAt
 
-The composite primary key already supports efficient lookup of opportunities by GroupID.
+Supports identifying opportunities first discovered during a specified period.
 
-### Index 8 — Review History
+Typical use:
 
-**Name:** `IX_OpportunityReviews_Opportunity`
+- New Today KPI.
+- Discovery date reports.
 
-Supports retrieving review history for an opportunity, ordered newest first.
+### Index 7 — IX_OpportunityGroupItems_Opportunity
 
-### Index 9 — Field Mapping Lookup
+**Column:** OpportunityID
 
-**Name:** `IX_FieldMappings_Lookup`
+Supports finding extraction groups associated with one opportunity.
 
-Supports mapping configuration lookups by original field name and source.
+The composite primary key already supports finding opportunities by GroupID.
 
-Deploy only if the optional FieldMappings table is included.
+### Index 8 — IX_OpportunityReviews_Opportunity
 
-## 7.3 Index Performance Illustration
+**Columns:** OpportunityID, ReviewedAt DESC, ReviewID DESC
+
+Supports retrieving review history in newest-first order.
+
+### Index 9 — IX_FieldMappings_Lookup
+
+**Columns:** OriginalFieldName, SourceID
+
+Supports source-field mapping lookup.
+
+Used only when the optional FieldMappings configuration is required.
+
+## 6.3 Index Performance Diagram
 
 ```mermaid
 flowchart TD
-    A["Power Apps Filter Request"] --> B["Azure SQL Query"]
-    B --> C{"Useful index available?"}
+    A["Power Apps Query"] --> B["Azure SQL Query Optimizer"]
+    B --> C{"Suitable Index Available?"}
 
-    C -->|Yes| D["Possible Index Seek / Range Scan"]
-    C -->|No| E["Possible Table or Index Scan"]
+    C -->|Yes| D["Possible Index Seek"]
+    C -->|No| E["Possible Scan"]
 
-    D --> F["Query Results"]
+    D --> F["Return Results"]
     E --> F
 ```
 
-### Diagram Description
+The SQL optimizer determines the actual execution plan.
 
-The optimizer chooses the actual query plan based on query shape, available statistics, table size, and indexes.
+Indexes can improve performance but do not guarantee an index seek.
 
-An index does not guarantee an index seek or faster execution.
-
-Indexes will be reviewed after testing real workloads.
+Index effectiveness must be validated using actual query plans and workloads.
 
 ---
 
-# 8. SQL Views
+# 7. SQL Views
 
 Views are defined in:
 
 `views/003_create_views.sql`
 
-A SQL view provides a reusable query representation of data stored in related tables.
+Three views support the Power Apps screens.
 
-The current project includes three views.
-
-| View | Application Screen | Purpose |
+| View | Screen | Purpose |
 |---|---|---|
-| vwOpportunityGroups | Screen B | Group listing and counts |
-| vwOpportunityCatalog | Screen C | Group opportunities |
-| vwDashboardSummary | Screen A | Dashboard KPIs |
+| vwOpportunityGroups | Screen B | Group listing |
+| vwOpportunityCatalog | Screen C | Catalog listing |
+| vwDashboardSummary | Screen A | KPI summary |
 
 ---
 
-## 8.1 vwOpportunityGroups
+## 7.1 vwOpportunityGroups
 
 ### Purpose
 
-Combines group, extraction-run, source, and membership information.
+Provides the RFx Opportunity Groups dataset.
+
+Combines group, source, extraction, and opportunity membership information.
 
 ### Source Tables
 
@@ -828,20 +873,20 @@ Combines group, extraction-run, source, and membership information.
 
 | Column | Description |
 |---|---|
-| GroupID | Group identifier |
+| GroupID | Opportunity group identifier |
 | RunID | Extraction run identifier |
-| ExtractDate | Group extraction date |
-| SourceID | Procurement source identifier |
-| SourceName | Procurement source name |
-| OpportunityCount | Number of associated opportunities |
-| GroupStatus | Group workflow status |
+| ExtractDate | Extraction date |
+| SourceID | Source identifier |
+| SourceName | Source name |
+| OpportunityCount | Associated opportunity count |
+| GroupStatus | Group status |
 | ModifiedBy | Last modifying user/process |
-| ModifiedAt | Last modification timestamp |
+| ModifiedAt | Modification timestamp |
 | ExtractionStartedAt | Extraction start |
 | ExtractionCompletedAt | Extraction completion |
-| ExtractionStatus | Execution status |
+| ExtractionStatus | Run status |
 
-### Data Flow
+### View Diagram
 
 ```mermaid
 flowchart TD
@@ -849,40 +894,30 @@ flowchart TD
     B["ExtractionRuns + Sources"] --> D
     C["OpportunityGroupItems"] --> D
 
-    D --> E["Power Apps
-    RFx Opportunity Groups"]
+    D --> E["RFx Opportunity Groups"]
 ```
-
-### Power Apps Mapping
-
-| UI Field | View Column |
-|---|---|
-| OG ID | GroupID |
-| Extract Date | ExtractDate |
-| Source | SourceName |
-| Count | OpportunityCount |
-| Status | GroupStatus |
-| Modified By | ModifiedBy |
-| Modified Date & Time | ModifiedAt |
 
 ### Example Query
 
 ```sql
 SELECT *
 FROM dbo.vwOpportunityGroups
-WHERE ExtractDate >= '2026-12-01'
 ORDER BY ExtractDate DESC, GroupID DESC;
 ```
 
-Sorting is applied by the consuming query, not guaranteed by the view itself.
+### Pagination
+
+This view does not perform pagination itself.
+
+The `usp_GetOpportunityGroupsPaged` procedure performs filtering, ordering, and pagination using the view.
 
 ---
 
-## 8.2 vwOpportunityCatalog
+## 7.2 vwOpportunityCatalog
 
 ### Purpose
 
-Returns opportunities associated with extraction groups.
+Returns opportunities associated with an extraction group.
 
 ### Source Tables
 
@@ -893,13 +928,543 @@ Returns opportunities associated with extraction groups.
 
 ### Returned Information
 
-**Group fields**
+- Group identifier.
+- Extraction date.
+- Opportunity identifier.
+- Agency.
+- Solicitation ID.
+- Title.
+- Description.
+- Procurement type.
+- RFx type.
+- Published date.
+- Deadline.
+- Calculated days remaining.
+- Source information.
+- Review status.
+- Analysis status.
+- Reason for inclusion.
+- Tracking timestamps.
+
+### View Diagram
+
+```mermaid
+flowchart TD
+    A["OpportunityGroupItems"] --> D["vwOpportunityCatalog"]
+    B["Opportunities"] --> D
+    C["OpportunityGroups + Sources"] --> D
+
+    D --> E["RFx Catalog"]
+```
+
+### Example Query
+
+```sql
+SELECT *
+FROM dbo.vwOpportunityCatalog
+WHERE GroupID = 1001
+ORDER BY OpportunityID DESC;
+```
+
+### DueInDays Calculation
+
+The view calculates the number of calendar days remaining until the deadline.
+
+A negative value means the deadline date has already passed.
+
+The current implementation uses UTC calendar dates.
+
+### Pagination
+
+The `usp_GetOpportunityCatalogPaged` procedure handles pagination for a selected group.
+
+---
+
+## 7.3 vwDashboardSummary
+
+### Purpose
+
+Returns a single summary row for the Home Overview dashboard.
+
+### Source Tables
+
+- Opportunities
+- ExtractionRuns
+
+### Opportunity Metrics
+
+| Metric | Description |
+|---|---|
+| TotalOpportunities | Master opportunity count |
+| NewToday | First discovered today |
+| PendingReview | ReviewStatus = TBD |
+| UnderAnalysis | AnalysisStatus = InProgress |
+| DueIn7Days | Opportunities due within the configured period |
+| ReviewTBD | Opportunities marked TBD |
+| ReviewAnalyze | Opportunities marked Analyze |
+| ReviewSkip | Opportunities marked Skip |
+
+### Extraction Metrics
+
+| Metric | Description |
+|---|---|
+| SuccessfulRuns | Successful executions |
+| NoNewRecordsRuns | Completed runs without new records |
+| FailedRuns | Failed executions |
+| LastRunAt | Latest execution start |
+| LastSuccessfulExtractionAt | Latest successful completion |
+| SuccessRate | Successful completed runs / total completed runs |
+
+### Success Rate Formula
+
+```text
+SuccessRate =
+    (Success + NoNewRecords)
+    ------------------------ × 100
+    (Success + NoNewRecords + Failed)
+```
+
+Running executions are excluded.
+
+### View Diagram
+
+```mermaid
+flowchart TD
+    A["Opportunities"] --> C["Opportunity Statistics"]
+    B["ExtractionRuns"] --> D["Extraction Statistics"]
+
+    C --> E["vwDashboardSummary"]
+    D --> E
+
+    E --> F["RFx Overview Dashboard"]
+```
+
+### Example Query
+
+```sql
+SELECT *
+FROM dbo.vwDashboardSummary;
+```
+
+### Notes
+
+- Returns one row.
+- Calculates metrics across all sources.
+- Uses UTC date calculations.
+- Does not require pagination.
+- SuccessRate includes NoNewRecords as a successful execution.
+- The seven-day deadline window requires final business confirmation.
+
+---
+
+# 8. Stored Procedures
+
+Stored procedures are defined in:
+
+`procedures/004_pagination.sql`
+
+The current implementation contains two stored procedures.
+
+| No. | Stored Procedure | Screen | Purpose |
+|---|---|---|---|
+| 1 | usp_GetOpportunityGroupsPaged | Screen B | Group filtering and pagination |
+| 2 | usp_GetOpportunityCatalogPaged | Screen C | Catalog filtering and pagination |
+
+## 8.1 Why Stored Procedures Are Used
+
+The application may contain thousands of procurement opportunities and extraction groups.
+
+Retrieving the entire dataset for every screen interaction would increase:
+
+- Database traffic.
+- Power Apps data transfer.
+- Application memory usage.
+- Initial loading time.
+- Client-side filtering overhead.
+
+Stored procedures allow the database to return only the requested page of records.
+
+### General Pagination Flow
+
+```mermaid
+flowchart TD
+    A["Power Apps Request"] --> B["Stored Procedure"]
+
+    B --> C["SQL View"]
+
+    C --> D["Apply Filters"]
+
+    D --> E["Calculate TotalRecords"]
+
+    E --> F["Order Records"]
+
+    F --> G["Select Requested Page"]
+
+    G --> H["Return Page Data"]
+
+    H --> I["Update Power Apps Gallery"]
+```
+
+### Common Pagination Parameters
+
+| Parameter | Description |
+|---|---|
+| PageNumber | Requested page number |
+| PageSize | Number of records per page |
+| Search | Optional search text |
+| Filters | Source, status, dates, and other criteria |
+
+### Common Response Columns
+
+| Column | Description |
+|---|---|
+| TotalRecords | Total records matching filters |
+| PageNumber | Requested page |
+| PageSize | Requested page size |
+| Other columns | Records for the requested page |
+
+---
+
+# 9. Stored Procedure 1 — usp_GetOpportunityGroupsPaged
+
+## 9.1 Purpose
+
+The `usp_GetOpportunityGroupsPaged` stored procedure provides server-side filtering and pagination for Screen B: RFx Opportunity Groups.
+
+Instead of retrieving every group, it returns only the records requested by the application.
+
+## 9.2 Data Source
+
+```sql
+dbo.vwOpportunityGroups
+```
+
+The view combines:
+
+- OpportunityGroups
+- ExtractionRuns
+- Sources
+- OpportunityGroupItems
+
+## 9.3 Input Parameters
+
+| Parameter | SQL Type | Default | Description |
+|---|---|---|---|
+| @PageNumber | INT | 1 | Requested page |
+| @PageSize | INT | 20 | Number of rows |
+| @Search | NVARCHAR(255) | NULL | Search text |
+| @SourceID | INT | NULL | Procurement source |
+| @FromDate | DATE | NULL | Minimum extraction date |
+| @ToDate | DATE | NULL | Maximum extraction date |
+| @Status | NVARCHAR(30) | NULL | Group status |
+
+### PageNumber
+
+Controls which page is returned.
+
+Example:
+
+- 1 = First page
+- 2 = Second page
+- 3 = Third page
+
+### PageSize
+
+Controls how many records are returned.
+
+Supported values: 1 through 100.
+
+Example:
+
+- PageSize = 10
+- PageSize = 20
+- PageSize = 50
+- PageSize = 100
+
+### Search
+
+Searches the following fields:
+
+- SourceName
+- GroupID
+
+Search is implemented using SQL LIKE.
+
+### SourceID
+
+Filters groups for one procurement source.
+
+When NULL, groups from all sources are included.
+
+### FromDate and ToDate
+
+Restrict results by ExtractDate.
+
+Both boundaries are inclusive.
+
+### Status
+
+Filters groups by GroupStatus.
+
+Current supported values:
+
+- Open
+- Closed
+
+## 9.4 Processing Logic
+
+The procedure performs these steps:
+
+1. Validate page number and page size.
+2. Validate the extraction date range.
+3. Normalize blank search and status parameters to NULL.
+4. Read records from vwOpportunityGroups.
+5. Apply search and filter conditions.
+6. Calculate TotalRecords before pagination.
+7. Order by ExtractDate DESC and GroupID DESC.
+8. Assign row numbers.
+9. Return only rows belonging to the requested page.
+
+### Processing Diagram
+
+```mermaid
+flowchart TD
+    A["Request Groups"] --> B["Validate Parameters"]
+
+    B --> C["Read vwOpportunityGroups"]
+
+    C --> D["Apply Search and Filters"]
+
+    D --> E["COUNT_BIG TotalRecords"]
+
+    E --> F["Sort by ExtractDate DESC, GroupID DESC"]
+
+    F --> G["Select PageNumber and PageSize"]
+
+    G --> H["Return Filtered Page"]
+```
+
+## 9.5 Sorting
+
+The procedure uses:
+
+```sql
+ORDER BY ExtractDate DESC, GroupID DESC
+```
+
+This ensures:
+
+- Most recent extraction dates appear first.
+- Groups with identical dates have deterministic ordering.
+
+## 9.6 Pagination Calculation
+
+```sql
+DECLARE @Offset BIGINT =
+    (CAST(@PageNumber AS BIGINT) - 1) * @PageSize;
+```
+
+For example:
+
+| PageNumber | PageSize | Offset |
+|---|---:|---:|
+| 1 | 20 | 0 |
+| 2 | 20 | 20 |
+| 3 | 20 | 40 |
+| 4 | 20 | 60 |
+
+The procedure returns rows after the calculated offset, up to PageSize records.
+
+## 9.7 Returned Columns
+
+| Column | Purpose |
+|---|---|
+| GroupID | Group identifier |
+| RunID | Extraction execution |
+| ExtractDate | Extraction date |
+| SourceID | Source identifier |
+| SourceName | Source display name |
+| OpportunityCount | Associated opportunity count |
+| GroupStatus | Group status |
+| ModifiedBy | Last modifying user/process |
+| ModifiedAt | Modification timestamp |
+| ExtractionStartedAt | Extraction start |
+| ExtractionCompletedAt | Extraction completion |
+| ExtractionStatus | Execution status |
+| TotalRecords | Total matching group count |
+| PageNumber | Requested page |
+| PageSize | Requested page size |
+
+## 9.8 Example Execution
+
+```sql
+EXEC dbo.usp_GetOpportunityGroupsPaged
+    @PageNumber = 1,
+    @PageSize = 20,
+    @Search = NULL,
+    @SourceID = NULL,
+    @FromDate = NULL,
+    @ToDate = NULL,
+    @Status = NULL;
+```
+
+### Filtered Example
+
+```sql
+EXEC dbo.usp_GetOpportunityGroupsPaged
+    @PageNumber = 2,
+    @PageSize = 20,
+    @Search = 'PASSPort',
+    @SourceID = 1,
+    @FromDate = '2026-12-01',
+    @ToDate = '2026-12-31',
+    @Status = 'Open';
+```
+
+The example searches PASSPort groups from December 2026 and returns page 2.
+
+## 9.9 Power Apps Screen B Mapping
+
+| Screen B Element | Procedure Field |
+|---|---|
+| OG ID | GroupID |
+| Extract Date | ExtractDate |
+| Source | SourceName |
+| Count | OpportunityCount |
+| Status | GroupStatus |
+| Modified By | ModifiedBy |
+| Modified Date & Time | ModifiedAt |
+| Total Records | TotalRecords |
+| Current Page | PageNumber |
+| Page Size | PageSize |
+
+The View Opportunities action passes GroupID to Screen C.
+
+---
+
+# 10. Stored Procedure 2 — usp_GetOpportunityCatalogPaged
+
+## 10.1 Purpose
+
+The `usp_GetOpportunityCatalogPaged` stored procedure returns a paginated list of opportunities belonging to the selected extraction group.
+
+It supports Screen C: RFx Catalog.
+
+## 10.2 Data Source
+
+```sql
+dbo.vwOpportunityCatalog
+```
+
+The view combines:
+
+- OpportunityGroupItems
+- OpportunityGroups
+- Opportunities
+- Sources
+
+## 10.3 Input Parameters
+
+| Parameter | SQL Type | Default | Description |
+|---|---|---|---|
+| @GroupID | BIGINT | Required | Selected group |
+| @PageNumber | INT | 1 | Requested page |
+| @PageSize | INT | 20 | Number of rows |
+| @Search | NVARCHAR(255) | NULL | Search text |
+| @ReviewStatus | NVARCHAR(30) | NULL | Review decision |
+| @FromDate | DATE | NULL | Minimum deadline |
+| @ToDate | DATE | NULL | Maximum deadline |
+
+### GroupID
+
+Required.
+
+Identifies the extraction group selected from Screen B.
+
+The stored procedure returns only opportunities belonging to this group.
+
+### Search
+
+Searches the following fields:
+
+- Title
+- Agency
+- SolicitationID
+- OpportunityID
+
+### ReviewStatus
+
+Filters opportunities by current review decision.
+
+Supported values:
+
+- TBD
+- Analyze
+- Skip
+
+### Date Filters
+
+The current procedure filters by Deadline.
+
+This is separate from the ExtractDate filters used on Screen B.
+
+The ToDate condition includes all times on the selected end date.
+
+## 10.4 Processing Logic
+
+1. Validate GroupID.
+2. Validate pagination parameters.
+3. Validate deadline date range.
+4. Read records from vwOpportunityCatalog.
+5. Filter by GroupID.
+6. Apply search and review filters.
+7. Apply deadline range.
+8. Calculate TotalRecords.
+9. Sort by OpportunityID descending.
+10. Return only the requested page.
+
+### Processing Diagram
+
+```mermaid
+flowchart TD
+    A["Select Group in Screen B"] --> B["Pass GroupID"]
+
+    B --> C["usp_GetOpportunityCatalogPaged"]
+
+    C --> D["Read vwOpportunityCatalog"]
+
+    D --> E["Filter by GroupID"]
+
+    E --> F["Apply Search, Review, Deadline Filters"]
+
+    F --> G["Calculate TotalRecords"]
+
+    G --> H["Order by OpportunityID DESC"]
+
+    H --> I["Select Requested Page"]
+
+    I --> J["RFx Catalog"]
+```
+
+## 10.5 Sorting
+
+```sql
+ORDER BY OpportunityID DESC
+```
+
+Opportunities with higher internal identifiers appear first.
+
+This is deterministic but does not necessarily represent the latest publication or discovery date.
+
+## 10.6 Returned Columns
+
+### Group Information
 
 - GroupID
 - ExtractDate
 - GroupStatus
 
-**Opportunity fields**
+### Opportunity Information
 
 - OpportunityID
 - SourceRowID
@@ -917,18 +1482,18 @@ Returns opportunities associated with extraction groups.
 - OpportunityURL
 - UpdatedDate
 
-**Source fields**
+### Source Information
 
 - SourceID
 - SourceName
 - SourceURL
 
-**Workflow fields**
+### Workflow Information
 
 - ReviewStatus
 - AnalysisStatus
 
-**Tracking fields**
+### Tracking Information
 
 - ReasonForInclusion
 - LinkedAt
@@ -936,22 +1501,43 @@ Returns opportunities associated with extraction groups.
 - LastSeenAt
 - ModifiedAt
 
-### Data Flow
+### Pagination Information
 
-```mermaid
-flowchart TD
-    A["Selected GroupID"] --> B["vwOpportunityCatalog"]
-    C["OpportunityGroupItems"] --> B
-    D["Opportunities"] --> B
-    E["OpportunityGroups + Sources"] --> B
+- TotalRecords
+- PageNumber
+- PageSize
 
-    B --> F["Power Apps
-    RFx Catalog"]
+## 10.7 Example Execution
+
+```sql
+EXEC dbo.usp_GetOpportunityCatalogPaged
+    @GroupID = 1001,
+    @PageNumber = 1,
+    @PageSize = 20,
+    @Search = NULL,
+    @ReviewStatus = NULL,
+    @FromDate = NULL,
+    @ToDate = NULL;
 ```
 
-### Power Apps Mapping
+### Filtered Example
 
-| UI Field | View Column |
+```sql
+EXEC dbo.usp_GetOpportunityCatalogPaged
+    @GroupID = 1001,
+    @PageNumber = 2,
+    @PageSize = 20,
+    @Search = 'IT',
+    @ReviewStatus = 'TBD',
+    @FromDate = '2026-12-01',
+    @ToDate = '2026-12-31';
+```
+
+This returns the second page of matching opportunities from the selected group.
+
+## 10.8 Power Apps Screen C Mapping
+
+| Screen C Element | Procedure Field |
 |---|---|
 | OP ID | OpportunityID |
 | Agency | Agency |
@@ -962,216 +1548,260 @@ flowchart TD
 | Status | ReviewStatus |
 | View Details | OpportunityID |
 | Open Source | OpportunityURL |
-
-### Example Query
-
-```sql
-SELECT *
-FROM dbo.vwOpportunityCatalog
-WHERE GroupID = 1001
-ORDER BY OpportunityID DESC;
-```
-
-### DueInDays
-
-Calculated as the difference between the current UTC calendar date and the opportunity deadline date.
-
-A negative value indicates that the deadline date has passed.
-
-The calculation assumes the stored deadline is compatible with the chosen UTC calendar-day convention.
+| Total Records | TotalRecords |
+| Current Page | PageNumber |
+| Page Size | PageSize |
 
 ---
 
-## 8.3 vwDashboardSummary
+# 11. Pagination Design
 
-### Purpose
+## 11.1 Page Number Pagination
 
-Produces one row containing dashboard metrics for Screen A.
+The current implementation uses page-number-based pagination.
 
-### Source Tables
+Users can select:
 
-- Opportunities
-- ExtractionRuns
+- Previous page
+- Next page
+- Different page sizes
 
-### Opportunity Metrics
+Each page request retrieves only a subset of matching records.
 
-| Metric | Description |
-|---|---|
-| TotalOpportunities | Total master opportunity records |
-| NewToday | First discovered on the current UTC date |
-| PendingReview | ReviewStatus = TBD |
-| UnderAnalysis | AnalysisStatus = InProgress |
-| DueIn7Days | Deadline occurs in the defined upcoming window |
-| ReviewTBD | Opportunities with TBD status |
-| ReviewAnalyze | Opportunities marked Analyze |
-| ReviewSkip | Opportunities marked Skip |
+## 11.2 Pagination Example
 
-### Extraction Metrics
+Assume:
 
-| Metric | Description |
-|---|---|
-| SuccessfulRuns | Runs with Success status |
-| NoNewRecordsRuns | Runs with NoNewRecords status |
-| FailedRuns | Runs with Failed status |
-| LastRunAt | Most recent extraction start |
-| LastSuccessfulExtractionAt | Latest completion timestamp of a Success run |
-| SuccessRate | Successful or no-new-record completed runs divided by all completed runs |
+- TotalRecords = 1,085
+- PageSize = 20
+- PageNumber = 1
 
-### Formula
+Total pages:
 
 ```text
-SuccessRate =
-    (Success + NoNewRecords)
-    ------------------------ × 100
-    (Success + NoNewRecords + Failed)
+TotalPages = CEILING(1085 / 20)
+           = 55
 ```
 
-Currently running executions are excluded.
+### Example Page Ranges
 
-### Dashboard Data Flow
+| Page | Records |
+|---|---|
+| 1 | 1–20 |
+| 2 | 21–40 |
+| 3 | 41–60 |
+| 54 | 1061–1080 |
+| 55 | 1081–1085 |
+
+## 11.3 Power Apps Pagination Variables
+
+Recommended variables:
+
+| Variable | Purpose |
+|---|---|
+| varPageNumber | Current page |
+| varPageSize | Requested page size |
+| varTotalRecords | Matching record count |
+| varTotalPages | Calculated total pages |
+| varSelectedGroupID | Current group |
+
+### Calculate Total Pages
+
+```powerfx
+Set(
+    varTotalPages,
+    RoundUp(varTotalRecords / varPageSize, 0)
+)
+```
+
+### Next Page
+
+```powerfx
+If(
+    varPageNumber < varTotalPages,
+    Set(varPageNumber, varPageNumber + 1)
+)
+```
+
+### Previous Page
+
+```powerfx
+If(
+    varPageNumber > 1,
+    Set(varPageNumber, varPageNumber - 1)
+)
+```
+
+After updating the page number, the application must invoke the relevant stored procedure to load the new page.
+
+## 11.4 Reset Pagination When Filters Change
+
+When a user changes search criteria or filters:
+
+1. Reset PageNumber to 1.
+2. Apply the selected filters.
+3. Call the stored procedure.
+4. Update the displayed records.
+5. Recalculate TotalPages.
+
+This prevents an outdated page number from requesting a page beyond the new filtered result set.
+
+## 11.5 Pagination and TotalRecords
+
+The current stored procedures return TotalRecords as a repeated column on each result row.
+
+For example:
+
+| GroupID | SourceName | TotalRecords | PageNumber |
+|---|---|---:|---:|
+| 1001 | PASSPort | 1085 | 1 |
+| 1002 | CROL | 1085 | 1 |
+| 1003 | SAM.gov | 1085 | 1 |
+
+The application reads TotalRecords from the returned data.
+
+### Empty Page Limitation
+
+When a request returns no rows, TotalRecords is not available in the result.
+
+This can happen when:
+
+- No records match the filters.
+- The requested page exceeds the last available page.
+- Records are deleted or filtered while the user navigates.
+
+A future enhancement may use:
+
+- A separate count procedure.
+- An output parameter, after connector compatibility validation.
+- A unified result structure containing pagination metadata.
+
+## 11.6 OFFSET vs. Keyset Pagination
+
+The current design implements page-number pagination using a ROW_NUMBER-based query.
+
+This allows navigation to arbitrary page numbers.
+
+For very large datasets, keyset pagination can offer better performance for sequential navigation.
+
+Keyset pagination may be considered later if dataset size or query latency increases significantly.
+
+## 11.7 Query Performance Considerations
+
+Search conditions using:
+
+```sql
+LIKE '%' + @Search + '%'
+```
+
+may require scanning candidate rows.
+
+The performance impact depends on:
+
+- Record count.
+- Search selectivity.
+- Available indexes.
+- Query execution plans.
+- Source data distribution.
+
+Further optimization may include:
+
+- Full-text search.
+- Dedicated search columns.
+- Additional composite indexes.
+- Query restructuring.
+- Alternate pagination strategies.
+
+---
+
+# 12. Power Apps Integration
+
+## 12.1 Screen Mapping
+
+| Screen | SQL Source | Operation |
+|---|---|---|
+| RFx Overview | vwDashboardSummary | Read |
+| RFx Opportunity Groups | usp_GetOpportunityGroupsPaged | Read |
+| RFx Catalog | usp_GetOpportunityCatalogPaged | Read |
+| Opportunity Details | Opportunities | Read |
+| Review History | OpportunityReviews | Read |
+| Save Review | Authorized transactional operation | Write |
+
+## 12.2 Integration Diagram
 
 ```mermaid
 flowchart TD
-    A["Opportunities"] --> C["Opportunity Statistics"]
-    B["ExtractionRuns"] --> D["Extraction Statistics"]
+    A["Power Apps Canvas App"] --> B["Overview"]
+    A --> C["RFx Groups"]
+    A --> D["RFx Catalog"]
 
-    C --> E["vwDashboardSummary"]
-    D --> E
+    B --> E["vwDashboardSummary"]
 
-    E --> F["Power Apps
-    RFx Overview Dashboard"]
+    C --> F["usp_GetOpportunityGroupsPaged"]
+
+    D --> G["usp_GetOpportunityCatalogPaged"]
+
+    F --> H["vwOpportunityGroups"]
+
+    G --> I["vwOpportunityCatalog"]
+
+    E --> J["Azure SQL Tables"]
+    H --> J
+    I --> J
 ```
 
-### Example Query
+## 12.3 Integration Notes
 
-```sql
-SELECT *
-FROM dbo.vwDashboardSummary;
-```
-
-### Important Notes
-
-- The view returns one summary row.
-- Metrics are global across sources and groups.
-- Dashboard dates currently use UTC.
-- SuccessRate excludes runs still marked Running.
-- The business definition of the seven-day deadline window needs final approval.
-- The current SuccessRate includes NoNewRecords as a successful execution.
-- The LastSuccessfulExtractionAt column currently includes only runs marked Success.
+- The SQL Server connector is a Premium Power Apps connector.
+- Connection permissions must follow least privilege.
+- Views are used as read-oriented datasets.
+- Stored procedures are used for filtered pagination.
+- Result-set behavior must be tested in the actual Power Apps connector.
+- SQL connector output size and execution limits must be considered.
+- Application writes should use authorized transactional operations.
+- Large data retrieval should remain server-side where possible.
 
 ---
 
-# 9. Power Apps Screen Integration
+# 13. Data Ingestion and Deduplication
 
-## Screen A — RFx Opportunity Overview
-
-Primary SQL view:
-
-`dbo.vwDashboardSummary`
-
-Additional view:
-
-`dbo.vwOpportunityGroups`
-
-Provides:
-
-- New Today
-- Pending Review
-- Under Analysis
-- Due in 7 Days
-- Review Summary
-- Recent Opportunity Groups
-- Extraction Summary
-
-## Screen B — RFx Opportunity Groups
-
-Primary SQL view:
-
-`dbo.vwOpportunityGroups`
-
-Provides:
-
-- Group list
-- Search and filters
-- Extraction dates
-- Source names
-- Opportunity counts
-- Statuses
-- Pagination
-- Navigation to RFx Catalog
-
-## Screen C — RFx Catalog
-
-Primary SQL view:
-
-`dbo.vwOpportunityCatalog`
-
-Provides:
-
-- Opportunities within the selected group
-- Solicitation details
-- Review status
-- Due dates
-- External opportunity links
-- Detail navigation
-
-## Opportunity Details
-
-Primary data:
-
-- `dbo.Opportunities`
-- `dbo.OpportunityReviews`
-
-The initial application design displays current review status and review history within an opportunity details interface.
-
-Read views are not intended to be the write mechanism. Review updates should use an authorized transactional operation.
-
-### Integration Considerations
-
-- Azure SQL uses a Premium connector in Power Apps.
-- The application must use authorized database connections.
-- Large lists should use delegable filters or server-side pagination.
-- SQL views may not expose every operation as delegable in Power Apps.
-- Views should be treated as read-oriented sources.
-- Database permissions should follow least privilege.
-- Query performance must be validated using actual data.
-
----
-
-# 10. Opportunity Ingestion and Deduplication
-
-The ingestion strategy is proposed and requires confirmation from Mohan.
-
-## Proposed Ingestion Process
+## 13.1 Proposed Ingestion Flow
 
 ```mermaid
 flowchart TD
     A["Extract Opportunity"] --> B["Normalize Fields"]
+
     B --> C{"Matching Opportunity Exists?"}
 
-    C -->|No| D["INSERT Opportunity"]
+    C -->|No| D["INSERT New Opportunity"]
+
     C -->|Yes| E{"Business Fields Changed?"}
 
     E -->|Yes| F["UPDATE Opportunity"]
-    E -->|No| G["No Business Update"]
+
+    E -->|No| G["No Business Field Update"]
 
     D --> H["Record Group Membership"]
     F --> H
 
-    H --> I["Update Extraction Counts"]
+    H --> I["Update Extraction Results"]
 ```
 
-### Step 1 — Normalize
+## 13.2 Matching Existing Opportunities
 
-Convert source-specific field names into the standardized opportunity fields.
+The ingestion process must identify existing opportunities using an agreed business key.
 
-### Step 2 — Identify
+Candidate identifiers:
 
-Check for an existing record using a stable, agreed business identifier.
+- SourceID + SourceRowID
+- SourceID + SolicitationID
+- Another source-specific key
 
-### Step 3 — Compare
+The final matching key remains subject to validation.
 
-If the record exists, compare relevant business fields such as:
+## 13.3 Change Detection
+
+For a matching opportunity, compare relevant business fields:
 
 - Agency
 - Title
@@ -1185,233 +1815,304 @@ If the record exists, compare relevant business fields such as:
 - Opportunity URL
 - Updated Date
 
-### Step 4 — Apply
+Exclude system-managed identifiers and workflow statuses from ordinary source-change detection.
 
-- New record: INSERT.
-- Existing changed record: UPDATE.
-- Existing unchanged record: No business update.
+## 13.4 Write Operations
 
-### Step 5 — Record Membership
+| Condition | SQL Operation |
+|---|---|
+| No matching opportunity | INSERT |
+| Matching opportunity with changed fields | UPDATE |
+| Matching opportunity without changes | No business update |
 
-Link new or updated opportunities to their extraction group when required by the approved grouping rules.
+## 13.5 Data Integrity Considerations
 
-### Step 6 — Track Execution
-
-Record extraction status, counts, and errors in ExtractionRuns.
-
-### Implementation Safeguards
-
-- Confirm the authoritative unique matching key.
-- Use database transactions for dependent writes.
-- Prevent duplicate ingestion during simultaneous runs.
-- Do not overwrite source data blindly with missing or NULL values.
-- Preserve timestamps consistently.
-- Validate record counts and key relationships after migration.
+- Use database transactions.
+- Avoid inserting duplicate opportunity records.
+- Preserve source identifiers.
+- Apply consistent NULL-handling rules.
+- Avoid overwriting review decisions during ingestion.
+- Update tracking timestamps according to agreed semantics.
+- Keep extraction counts consistent with committed records.
 
 ---
 
-# 11. Initial SQLite to Azure SQL Migration
+# 14. SQLite to Azure SQL Migration
 
-The existing Python extractor uses SQLite.
+## 14.1 Migration Overview
 
-The Azure SQL migration should proceed in controlled stages.
+Existing extraction data is stored in SQLite.
+
+The initial migration will transfer appropriate historical data to Azure SQL.
+
+## 14.2 Migration Diagram
 
 ```mermaid
 flowchart TD
-    A["Existing SQLite Database"] --> B["Inspect Tables and Keys"]
-    B --> C["Map to Azure SQL Schema"]
-    C --> D["Migrate Historical Records"]
-    D --> E["Validate Counts and Field Values"]
-    E --> F["Configure Ongoing Azure SQL Ingestion"]
-    F --> G["Connect Power Apps"]
+    A["SQLite Database"] --> B["Inspect Existing Schema"]
+
+    B --> C["Map Columns and Relationships"]
+
+    C --> D["Create Azure SQL Tables"]
+
+    D --> E["Import Historical Records"]
+
+    E --> F["Validate Data"]
+
+    F --> G["Configure Ongoing Ingestion"]
+
+    G --> H["Connect Power Apps"]
 ```
 
-### Migration Checks
+## 14.3 Migration Steps
 
-1. Compare source and destination record counts.
-2. Verify source identifier preservation.
-3. Validate solicitation IDs.
-4. Verify dates and timestamps.
-5. Validate related groups.
-6. Validate opportunity review statuses if migrated.
-7. Check for duplicate records.
-8. Confirm ingestion behavior after migration.
+1. Inspect SQLite database tables.
+2. Identify relevant extraction records.
+3. Determine required target mappings.
+4. Prepare the Azure SQL schema.
+5. Import source and opportunity data.
+6. Populate extraction histories and groups where supported.
+7. Validate identifiers and record counts.
+8. Verify date and timestamp handling.
+9. Verify foreign-key relationships.
+10. Configure ongoing extraction ingestion.
+11. Test Power Apps retrieval.
 
-Migration should not overwrite existing review decisions or corrupt historical extraction references.
+## 14.4 Validation Requirements
 
----
+Validate:
 
-# 12. Security and Data Integrity
+- Total source records.
+- Total opportunities.
+- Unique identifiers.
+- Published dates.
+- Deadlines.
+- Source relationships.
+- Group memberships.
+- Extraction records.
+- Duplicate handling.
+- Data completeness.
 
-### Access Control
-
-Use separate permissions for:
-
-- Schema administration
-- Extraction ingestion
-- Application read access
-- Authorized application review updates
-
-### Data Protection
-
-- Do not commit passwords or connection strings containing credentials.
-- Store secrets using an approved secure mechanism.
-- Require encrypted database connections.
-- Restrict public network access where feasible.
-- Review user-level authorization requirements.
-
-### Referential Integrity
-
-Foreign key constraints ensure valid parent-child relationships.
-
-### Auditability
-
-OpportunityReviews stores review decision history.
-
-ExtractionRuns stores extraction execution information.
-
-The current schema is not a full immutable audit trail of all data changes.
+The SQLite schema and its actual contents must be inspected before a production migration script can be finalized.
 
 ---
 
-# 13. Deployment Procedure
+# 15. Database Security
 
-### Prerequisites
+## 15.1 Access Responsibilities
 
-- Azure subscription access
-- Azure SQL Database created
-- Appropriate SQL permissions
-- SQL client or Azure SQL Query Editor access
+Recommended access categories:
 
-### Deployment
+| Role | Responsibility |
+|---|---|
+| Database Administrator | Database provisioning and maintenance |
+| Extraction Service | Authorized data ingestion |
+| Application Reader | Read appropriate records |
+| Review Service | Authorized review updates |
+| Deployment Operator | Apply reviewed schema changes |
 
-1. Open the target Azure SQL Database.
-2. Run `001_create_tables.sql`.
-3. Verify table creation.
-4. Run `002_create_indexes.sql`.
-5. Verify index creation.
-6. Run `003_create_views.sql`.
-7. Test SQL views.
-8. Load approved sample data.
-9. Validate relationships and constraints.
-10. Configure Power Apps connectivity.
+## 15.2 Security Requirements
 
-### Validation Queries
+- Encrypt database connections.
+- Do not commit passwords or secrets.
+- Use secure credential management.
+- Restrict database access.
+- Use least-privilege permissions.
+- Validate input parameters.
+- Use parameterized SQL statements.
+- Maintain review history.
+- Monitor extraction errors.
+
+## 15.3 Data Integrity
+
+Primary keys uniquely identify records.
+
+Foreign keys enforce relationships between tables.
+
+Check constraints validate supported status values and numeric ranges.
+
+Application-level business rules remain necessary for workflow-specific validation.
+
+---
+
+# 16. Deployment Instructions
+
+## 16.1 Prerequisites
+
+Before deployment, ensure:
+
+- An Azure subscription is available.
+- An Azure SQL Database has been created.
+- Authorized database access has been granted.
+- A compatible SQL client is configured.
+- The proposed schema has been reviewed.
+
+## 16.2 Script Execution Order
+
+```text
+1. schema/001_create_tables.sql
+2. indexes/002_create_indexes.sql
+3. views/003_create_views.sql
+4. procedures/004_pagination.sql
+```
+
+## 16.3 Verify Tables
 
 ```sql
--- Tables
 SELECT name
 FROM sys.tables
-ORDER BY name;
-
--- Views
-SELECT name
-FROM sys.views
 WHERE schema_id = SCHEMA_ID('dbo')
 ORDER BY name;
+```
 
--- Indexes
+## 16.4 Verify Indexes
+
+```sql
 SELECT
     OBJECT_NAME(object_id) AS TableName,
-    name AS IndexName
+    name AS IndexName,
+    type_desc AS IndexType
 FROM sys.indexes
 WHERE name IS NOT NULL
 ORDER BY TableName, IndexName;
 ```
 
-### Test Views
+## 16.5 Verify Views
 
 ```sql
-SELECT TOP (10) *
-FROM dbo.vwOpportunityGroups;
+SELECT name
+FROM sys.views
+WHERE schema_id = SCHEMA_ID('dbo')
+ORDER BY name;
+```
 
-SELECT TOP (10) *
-FROM dbo.vwOpportunityCatalog;
+## 16.6 Verify Stored Procedures
 
+```sql
+SELECT name
+FROM sys.procedures
+WHERE schema_id = SCHEMA_ID('dbo')
+ORDER BY name;
+```
+
+## 16.7 Test Dashboard View
+
+```sql
 SELECT *
 FROM dbo.vwDashboardSummary;
 ```
 
+## 16.8 Test Group Pagination
+
+```sql
+EXEC dbo.usp_GetOpportunityGroupsPaged
+    @PageNumber = 1,
+    @PageSize = 20;
+```
+
+## 16.9 Test Catalog Pagination
+
+```sql
+EXEC dbo.usp_GetOpportunityCatalogPaged
+    @GroupID = 1001,
+    @PageNumber = 1,
+    @PageSize = 20;
+```
+
+Replace the sample GroupID with a valid group identifier.
+
+## 16.10 Deployment Considerations
+
+The initial table script uses CREATE TABLE statements and is intended for deployment to a new database.
+
+It is not designed to be repeatedly executed against an existing database without modification.
+
+Future schema changes should use migration scripts with explicit upgrade and rollback considerations.
+
 ---
 
-# 14. Open Design Decisions
+# 17. Open Design Decisions
 
 The following items require confirmation before production deployment.
 
 | Decision | Status |
-|---|----|
+|---|---|
 | Final opportunity matching key | Pending |
-| Group creation rules | Pending |
-| One master opportunity vs historical snapshots | Pending |
-| Final mapping storage strategy | Pending |
-| Timestamp and timezone convention | Pending |
-| Review action permissions | Pending |
+| Extraction group creation rules | Pending |
+| Master records versus historical snapshots | Pending |
+| FieldMappings operational usage | Pending |
+| Date and timezone normalization | Pending |
+| Review action authorization | Pending |
 | Seven-day KPI definition | Pending |
-| SQL subscription and access | Pending |
+| Azure SQL subscription and access | Pending |
+| Power Apps Premium licensing | Pending |
+| Stored procedure connector compatibility | Pending |
+| Empty-page pagination metadata handling | Pending |
 | Final ERD and schema approval | Pending |
 
 ---
 
-# 15. Design Principles
+# 18. Current Design Limitations
 
-The initial database follows these principles:
+The database design is a proposed initial implementation.
 
-1. **Normalized storage:** Shared source information is stored separately.
-2. **Referential integrity:** Foreign keys link related tables.
-3. **Clear ownership:** Extraction and application data have defined responsibilities.
-4. **Minimal duplication:** Current opportunity information is stored in the master table.
-5. **Historical traceability:** Review history and group membership are maintained.
-6. **Performance awareness:** Indexes support common application queries.
-7. **Extensibility:** New sources and mappings can be introduced without rebuilding the application.
-8. **Controlled deployment:** Schema modifications should be committed to GitHub and deployed using reviewed scripts.
+Known limitations include:
 
----
-
-# 16. Current Limitations
-
-The initial schema is a working proposal, not a production-approved physical data model.
-
-Known limitations:
-
-- The business unique key has not been confirmed.
-- Historical opportunity snapshots are not stored.
-- Review history does not capture every data change.
-- ModifiedAt is not automatically updated by SQL on UPDATE.
-- LastSeenAt must be maintained by ingestion logic.
-- ReviewStatus and review-history writes must be coordinated.
-- Grouping rules are not yet confirmed.
-- FieldMappings is optional.
-- The schema does not yet implement row-level security.
-- Dashboard views are global and use UTC date calculations.
-- Some view-based Power Apps queries may require a different server-side retrieval strategy for large datasets.
-- Deployment rollback and schema migration conventions remain to be defined.
+1. The unique business opportunity key is not finalized.
+2. Complete historical opportunity snapshots are not stored.
+3. Review history records decisions, not every data modification.
+4. ModifiedAt requires explicit update logic.
+5. LastSeenAt requires ingestion maintenance.
+6. The mapping table does not perform automatic normalization.
+7. Group creation rules are not finalized.
+8. Dashboard calculations currently use UTC.
+9. Search uses wildcard matching that may require scanning.
+10. Pagination count metadata is unavailable when no rows are returned.
+11. Large OFFSET/page-number requests may become more expensive.
+12. Concurrent inserts or updates may change page membership between requests.
+13. Stored procedure output must be tested with the actual Power Apps SQL connector.
+14. Database-level unique business constraints remain pending.
+15. Row-level security has not been implemented.
+16. Production migration and rollback procedures remain to be completed.
 
 ---
 
-# 17. Next Development Tasks
+# 19. Next Development Tasks
 
-- [x] Prepare SQL schema scripts
-- [x] Prepare initial indexes
-- [x] Prepare three read views
-- [x] Document database design
-- [ ] Deploy schema to Azure SQL
-- [ ] Validate tables, constraints, and indexes
+- [x] Define initial database tables
+- [x] Define primary and foreign keys
+- [x] Prepare indexes
+- [x] Prepare SQL views
+- [x] Prepare pagination stored procedures
+- [x] Document database architecture
+- [x] Document ERD and relationships
+- [x] Document pagination behavior
+- [ ] Review and approve database design
+- [ ] Confirm ingestion matching rules
+- [ ] Obtain Azure SQL access
+- [ ] Deploy the database schema
+- [ ] Verify tables, constraints, and indexes
+- [ ] Test SQL views
+- [ ] Test pagination procedures
+- [ ] Validate Power Apps connector outputs
 - [ ] Import sample or historical data
-- [ ] Test Python ingestion
-- [ ] Test Power Apps integration
-- [ ] Perform query and performance testing
-- [ ] Complete production deployment review
+- [ ] Validate extraction ingestion
+- [ ] Complete application integration
+- [ ] Conduct performance testing
+- [ ] Complete production readiness review
 
 ---
 
-## Maintainers
+# 20. Project Information
 
-**Project:** IBC RFx Opportunity Hub
+| Property | Value |
+|---|---|
+| Project | IBC RFx Opportunity Hub |
+| Database | Azure SQL Database |
+| Repository | ibc-rfx-database |
+| Schema Version | 1.1 |
+| Design Status | Proposed |
+| Application | Microsoft Power Apps |
+| Extraction Platform | Python |
 
-**Database Platform:** Azure SQL Database
-
-**Repository:** `ibc-rfx-database`
-
-**Version:** 1.0 — Proposed Design
-
-**Status:** Pending technical review and Azure environment provisioning
+This documentation describes the proposed Azure SQL database architecture and should be updated whenever approved database changes are introduced.
