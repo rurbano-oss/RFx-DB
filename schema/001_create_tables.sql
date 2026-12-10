@@ -235,3 +235,39 @@ CREATE TABLE dbo.OpportunityReviews (
         ))
 );
 
+
+-- ============================================
+-- 7. FIELD MAPPINGS (OPTIONAL)
+-- ============================================
+
+CREATE TABLE dbo.FieldMappings (
+    MappingID INT IDENTITY(1,1) NOT NULL,
+
+    -- NULL means mapping applies to all sources
+    SourceID INT NULL,
+
+    OriginalFieldName NVARCHAR(255) NOT NULL,
+    ConsolidatedFieldName NVARCHAR(100) NOT NULL,
+
+    Priority INT NOT NULL
+        CONSTRAINT DF_FieldMappings_Priority
+        DEFAULT (100),
+
+    IsActive BIT NOT NULL
+        CONSTRAINT DF_FieldMappings_IsActive
+        DEFAULT (1),
+
+    CreatedAt DATETIME2(3) NOT NULL
+        CONSTRAINT DF_FieldMappings_CreatedAt
+        DEFAULT (SYSUTCDATETIME()),
+
+    CONSTRAINT PK_FieldMappings
+        PRIMARY KEY (MappingID),
+
+    CONSTRAINT FK_FieldMappings_Sources
+        FOREIGN KEY (SourceID)
+        REFERENCES dbo.Sources(SourceID),
+
+    CONSTRAINT CK_FieldMappings_Priority
+        CHECK (Priority >= 0)
+);
