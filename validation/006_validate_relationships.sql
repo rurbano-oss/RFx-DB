@@ -1,7 +1,7 @@
 
 -- ============================================================
 -- IBC RFx Opportunity Hub
--- 005 - RELATIONSHIP VALIDATION
+-- 006 - RELATIONSHIP VALIDATION
 -- ============================================================
 
 -- Detect opportunities linked to groups from different sources

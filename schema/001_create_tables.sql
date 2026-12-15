@@ -1,6 +1,6 @@
 -- IBC RFx Opportunity Hub
 -- Azure SQL Database Schema
--- Version: 1.0
+-- Initial database definition
 
 -- ============================================
 -- 1. SOURCES
@@ -56,7 +56,8 @@ CREATE TABLE dbo.ExtractionRuns (
             'Running',
             'Success',
             'Failed',
-            'NoNewRecords'
+            'NoNewRecords',
+            'Partial'
         )),
 
     CONSTRAINT CK_ExtractionRuns_RecordCounts
@@ -99,7 +100,7 @@ CREATE TABLE dbo.OpportunityGroups (
         REFERENCES dbo.ExtractionRuns(RunID),
 
     CONSTRAINT CK_OpportunityGroups_GroupStatus
-        CHECK (GroupStatus IN ('Open', 'Closed'))
+        CHECK (GroupStatus IN ('Open', 'In Progress', 'Pending', 'Closed'))
 );
 
 
@@ -133,6 +134,14 @@ CREATE TABLE dbo.Opportunities (
     AnalysisStatus NVARCHAR(30) NOT NULL
         CONSTRAINT DF_Opportunities_AnalysisStatus DEFAULT ('NotStarted'),
 
+    -- Confirmed pursuit is distinct from preliminary Analyze screening.
+    PursuitStatus NVARCHAR(20) NOT NULL
+        CONSTRAINT DF_Opportunities_PursuitStatus DEFAULT ('NotPursued'),
+    PursuitOwner NVARCHAR(255) NULL,
+    PursuitNextAction NVARCHAR(1000) NULL,
+    PursuitNextActionDueAt DATETIME2(3) NULL,
+    PursuitConfirmedAt DATETIME2(3) NULL,
+
     -- Record tracking
     FirstSeenAt DATETIME2(3) NOT NULL
         CONSTRAINT DF_Opportunities_FirstSeenAt
@@ -160,13 +169,16 @@ CREATE TABLE dbo.Opportunities (
 
     CONSTRAINT CK_Opportunities_ReviewStatus
         CHECK (ReviewStatus IN (
-            'TBD', 'Analyze', 'Skip'
+            'TBD', 'Pending', 'Analyze', 'Skip'
         )),
 
     CONSTRAINT CK_Opportunities_AnalysisStatus
         CHECK (AnalysisStatus IN (
             'NotStarted', 'InProgress', 'Completed'
-        ))
+        )),
+
+    CONSTRAINT CK_Opportunities_PursuitStatus
+        CHECK (PursuitStatus IN ('NotPursued', 'Pursued'))
 );
 
 
@@ -210,8 +222,12 @@ CREATE TABLE dbo.OpportunityReviews (
 
     ReviewDecision NVARCHAR(30) NOT NULL,
 
+    -- Latest review note is stored here, not duplicated in Opportunities.
     ReviewedBy NVARCHAR(255) NULL,
     Comments NVARCHAR(MAX) NULL,
+    PreviousReviewDecision NVARCHAR(30) NULL,
+    PreviousComments NVARCHAR(MAX) NULL,
+    GroupID BIGINT NULL,
 
     ReviewedAt DATETIME2(3) NOT NULL
         CONSTRAINT DF_OpportunityReviews_ReviewedAt
@@ -226,13 +242,22 @@ CREATE TABLE dbo.OpportunityReviews (
         FOREIGN KEY (OpportunityID)
         REFERENCES dbo.Opportunities(OpportunityID),
 
+    CONSTRAINT FK_OpportunityReviews_Groups
+        FOREIGN KEY (GroupID)
+        REFERENCES dbo.OpportunityGroups(GroupID),
+
     -- Review decision validation
     CONSTRAINT CK_OpportunityReviews_ReviewDecision
         CHECK (ReviewDecision IN (
             'TBD',
+            'Pending',
             'Analyze',
             'Skip'
-        ))
+        )),
+
+    CONSTRAINT CK_OpportunityReviews_PreviousDecision
+        CHECK (PreviousReviewDecision IS NULL
+            OR PreviousReviewDecision IN ('TBD', 'Pending', 'Analyze', 'Skip'))
 );
 
 
@@ -271,3 +296,4 @@ CREATE TABLE dbo.FieldMappings (
     CONSTRAINT CK_FieldMappings_Priority
         CHECK (Priority >= 0)
 );
+

@@ -65,3 +65,7 @@ ON dbo.FieldMappings (
     OriginalFieldName,
     SourceID
 );
+
+-- 10. Pursued opportunity deadlines
+CREATE NONCLUSTERED INDEX IX_Opportunities_PursuitStatus_Deadline
+ON dbo.Opportunities (PursuitStatus, Deadline);
