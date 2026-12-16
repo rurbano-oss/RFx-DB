@@ -51,6 +51,6 @@ SELECT TOP (30) * FROM dbo.vwOpportunityGroups ORDER BY ExtractDate DESC,GroupID
 SELECT TOP (30) * FROM dbo.vwOpportunityCatalog ORDER BY ExtractDate DESC,GroupID DESC,OpportunityID DESC;
 
 -- H. Original input vs linked group membership (for a single, fresh, clean historical batch)
-SELECT COUNT_BIG(*) AS StagingRows FROM dbo.RFxImportStaging_03;
+SELECT COUNT_BIG(*) AS StagingRows FROM dbo.RFxImportStaging_02;
 SELECT COUNT_BIG(*) AS TotalGroupMemberships FROM dbo.OpportunityGroupItems;
 GO

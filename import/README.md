@@ -43,7 +43,7 @@ For re-runs of an already imported source/day, the script retains the prior run 
 
 ## Steps in SSMS 22
 
-1. Keep previous `dbo.RFxImportStaging_01` / `_02` tables intact. Create a **new** staging table `dbo.RFxImportStaging_03` for the final corrected CSV, using SSMS **Tasks → Import Flat File**. Preserve raw fields as `NVARCHAR(MAX)` and allow NULLs; include the four metadata columns listed above.
+1. Keep previous `dbo.RFxImportStaging_01` / `_02` tables intact. Create a **new** staging table `dbo.RFxImportStaging_02` for the final corrected CSV, using SSMS **Tasks → Import Flat File**. Preserve raw fields as `NVARCHAR(MAX)` and allow NULLs; include the four metadata columns listed above.
 2. Confirm the table columns match `CSV_COLUMNS_TEMPLATE.csv` (the wizard may change spaces to underscores or retype dates). Do not run the importer until all expected column names exist.
 3. Run `013_preflight_full_import.sql` and review errors/duplicates. The preflight SQL is read-only.
 4. Confirm the import set is a **historical batch**, with one genuine source/date run, not fabricated metadata. Back up/restore-point the DEV database.

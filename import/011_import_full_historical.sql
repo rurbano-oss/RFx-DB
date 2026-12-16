@@ -9,18 +9,18 @@
 -- opportunities/memberships, and never resets ReviewStatus or GroupStatus.
 -- IMPORTANT: Source_Name + Row_ID must be a STABLE key across extractions.
 -- Date-only deadlines are not accepted; timestamps require timezone offsets.
--- Stage table required: dbo.RFxImportStaging_03 with all columns named in README.
+-- Stage table required: dbo.RFxImportStaging_02 with all columns named in README.
 
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
-IF OBJECT_ID(N'dbo.RFxImportStaging_03', N'U') IS NULL
-    THROW 52100, 'dbo.RFxImportStaging_03 does not exist.', 1;
+IF OBJECT_ID(N'dbo.RFxImportStaging_02', N'U') IS NULL
+    THROW 52100, 'dbo.RFxImportStaging_02 does not exist.', 1;
 
 -- Date parsing happens before the transaction; no target tables change on error.
 DROP TABLE IF EXISTS #Raw;
 SELECT
-    NULLIF(TRIM(Row_ID),'') AS SourceRowID,
+    NULLIF(Row_ID,'') AS SourceRowID,
     NULLIF(TRIM(Source_Name),'') AS SourceName,
     NULLIF(TRIM(Source_URL),'') AS SourceURL,
     NULLIF(TRIM(Agency),'') AS Agency,
@@ -36,11 +36,11 @@ SELECT
     NULLIF(TRIM(Deadline),'') AS DeadlineRaw,
     NULLIF(TRIM(Updated_Date),'') AS UpdatedRaw,
     NULLIF(TRIM(Extraction_Date),'') AS ExtractDateRaw,
-    NULLIF(TRIM(Extraction_Started_At_UTC),'') AS StartRaw,
-    NULLIF(TRIM(Extraction_Completed_At_UTC),'') AS EndRaw,
-    NULLIF(TRIM(Run_Status),'') AS RunStatus
+    -- NULLIF(TRIM(Extraction_Started_At_UTC),'') AS StartRaw,
+    -- NULLIF(TRIM(Extraction_Completed_At_UTC),'') AS EndRaw,
+    -- NULLIF(TRIM(Run_Status),'') AS RunStatus
 INTO #Raw
-FROM dbo.RFxImportStaging_03;
+FROM dbo.RFxImportStaging_02;
 
 IF NOT EXISTS (SELECT 1 FROM #Raw)
     THROW 52101, 'Staging is empty.', 1;
