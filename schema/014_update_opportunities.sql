@@ -1,0 +1,26 @@
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN Agency NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN SolicitationID NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN Title NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN Description NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN Category NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN Division NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN ProcurementType NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN RFxType NVARCHAR(MAX) NULL;
+
+ALTER TABLE dbo.Opportunities
+ALTER COLUMN OpportunityURL NVARCHAR(MAX) NULL;
