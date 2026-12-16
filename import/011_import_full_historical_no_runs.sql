@@ -1,10 +1,10 @@
 -- RFx Opportunity Hub | Consolidated CSV backfill
 -- Source: dbo.RFxImportStaging_02
--- Loads dbo.Sources and dbo.Opportunities only.
--- Does not invent extraction runs or group membership.
+-- Loads dbo.Sources, dbo.Opportunities, dbo.OpportunityGroups and dbo.OpportunityGroupItems.
+-- ExtractionRuns is intentionally not populated; GroupID is keyed by SourceID + provisional Extraction_Date.
 -- Six records with no Source_Name are assigned the explicit DEV placeholder
 -- UNIDENTIFIED; resolve their identities before using this data as production truth.
--- Extraction_Date in staging is an Updated_Date proxy; not used as true history.
+-- Extraction_Date in staging is an Updated_Date proxy. Groups are PROVISIONAL, NOT verified extraction history.
 -- Text dates without reliable timezone information are left NULL in UTC columns.
 
 SET NOCOUNT ON;
@@ -14,6 +14,17 @@ IF OBJECT_ID(N'dbo.RFxImportStaging_02', N'U') IS NULL
     THROW 52100, 'Staging table dbo.RFxImportStaging_02 is missing.', 1;
 IF NOT EXISTS (SELECT 1 FROM dbo.RFxImportStaging_02)
     THROW 52101, 'Staging table dbo.RFxImportStaging_02 is empty.', 1;
+
+-- Required for group creation without an extraction run.
+IF COL_LENGTH(N'dbo.OpportunityGroups', N'SourceID') IS NULL
+    THROW 52110, 'OpportunityGroups.SourceID missing. Apply the agreed group schema change first.', 1;
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.OpportunityGroups')
+      AND name = N'RunID' AND is_nullable = 0
+)
+    THROW 52111, 'OpportunityGroups.RunID is NOT NULL. Make it nullable before importing groups.', 1;
+
 
 DROP TABLE IF EXISTS #Prepared;
 SELECT
@@ -93,6 +104,10 @@ IF EXISTS (SELECT 1 FROM #Prepared WHERE SourceRowID IS NULL OR Title IS NULL)
     THROW 52103, 'Missing required Row_ID or Title. Review staging data.', 1;
 IF EXISTS (SELECT 1 FROM #Prepared GROUP BY SourceName, SourceRowID HAVING COUNT_BIG(*) > 1)
     THROW 52104, 'Duplicate SourceName + Row_ID in staging.', 1;
+
+IF EXISTS (SELECT 1 FROM #Prepared WHERE ProvisionalExtractDate IS NULL)
+    THROW 52112, 'Extraction_Date missing in staging. Grouping requires a date for every row.', 1;
+
 
 -- Report any data-quality exceptions; preserve staging raw values.
 SELECT
@@ -182,10 +197,49 @@ BEGIN TRY
     );
     DECLARE @OpportunitiesUpdated INT=@@ROWCOUNT;
 
+    -- Reject ambiguous pre-existing group keys rather than link opportunities arbitrarily.
+    IF EXISTS (
+        SELECT g.SourceID, g.ExtractDate
+        FROM dbo.OpportunityGroups AS g
+        GROUP BY g.SourceID, g.ExtractDate
+        HAVING COUNT_BIG(*) > 1
+    ) THROW 52113, 'Existing OpportunityGroups contain duplicate SourceID + ExtractDate pairs.', 1;
+
+    -- One group per source and (provisional) extraction date.
+    -- Keep RunID NULL; this does not record an actual extraction run.
+    INSERT INTO dbo.OpportunityGroups (SourceID, RunID, ExtractDate, GroupStatus)
+    SELECT DISTINCT m.SourceID, NULL, m.ProvisionalExtractDate, N'Open'
+    FROM #Mapped AS m
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroups AS g WITH (UPDLOCK, HOLDLOCK)
+        WHERE g.SourceID = m.SourceID
+          AND g.ExtractDate = m.ProvisionalExtractDate
+    );
+    DECLARE @GroupsInserted INT = @@ROWCOUNT;
+
+    -- Link every staged opportunity to its source/date group.
+    -- The composite primary key protects against duplicate memberships.
+    INSERT INTO dbo.OpportunityGroupItems (GroupID, OpportunityID, ReasonForInclusion)
+    SELECT DISTINCT g.GroupID, o.OpportunityID, N'Historical CSV import (provisional extraction date)'
+    FROM #Mapped AS m
+    JOIN dbo.Opportunities AS o
+      ON o.SourceID = m.SourceID AND o.SourceRowID = m.SourceRowID
+    JOIN dbo.OpportunityGroups AS g
+      ON g.SourceID = m.SourceID AND g.ExtractDate = m.ProvisionalExtractDate
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems AS gi WITH (UPDLOCK, HOLDLOCK)
+        WHERE gi.GroupID = g.GroupID AND gi.OpportunityID = o.OpportunityID
+    );
+    DECLARE @GroupItemsInserted INT = @@ROWCOUNT;
+
     COMMIT TRANSACTION;
     SELECT @SourcesInserted AS SourcesInserted,
            @OpportunitiesInserted AS OpportunitiesInserted,
-           @OpportunitiesUpdated AS OpportunitiesUpdated;
+           @OpportunitiesUpdated AS OpportunitiesUpdated,
+           @GroupsInserted AS GroupsInserted,
+           @GroupItemsInserted AS GroupItemsInserted;
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
