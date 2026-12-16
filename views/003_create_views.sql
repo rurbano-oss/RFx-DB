@@ -216,6 +216,7 @@ DateBounds AS (
     FROM TodayET
 ),
 
+-- Overall opportunity statistics
 OpportunityTotals AS (
     SELECT
         COUNT_BIG(*) AS TotalOpportunities,
@@ -259,7 +260,7 @@ OpportunityTotals AS (
         COUNT_BIG(
             CASE
                 WHEN o.FirstSeenAt >= b.StartUTC
-                     AND o.FirstSeenAt < b.TomorrowUTC
+                 AND o.FirstSeenAt < b.TomorrowUTC
                 THEN 1
             END
         ) AS NewToday,
@@ -267,8 +268,8 @@ OpportunityTotals AS (
         COUNT_BIG(
             CASE
                 WHEN o.PursuitStatus = 'Pursued'
-                     AND o.Deadline >= b.StartUTC
-                     AND o.Deadline < b.End7UTC
+                 AND o.Deadline >= b.StartUTC
+                 AND o.Deadline < b.End7UTC
                 THEN 1
             END
         ) AS DueIn7Days
@@ -277,6 +278,7 @@ OpportunityTotals AS (
     CROSS JOIN DateBounds AS b
 ),
 
+-- Today's source groups
 TodayGroups AS (
     SELECT
         COUNT_BIG(DISTINCT g.SourceID)
@@ -293,20 +295,9 @@ TodayGroups AS (
     CROSS JOIN DateBounds AS b
 
     WHERE g.ExtractDate = b.TodayDate
-
-    -- Extraction run filtering (disabled)
-    -- AND EXISTS (
-    --     SELECT 1
-    --     FROM dbo.ExtractionRuns AS r
-    --     WHERE r.RunID = g.RunID
-    --       AND r.RunStatus IN (
-    --           'Success',
-    --           'NoNewRecords',
-    --           'Partial'
-    --       )
-    -- )
 ),
 
+-- Overall group statistics
 GroupTotals AS (
     SELECT
         COUNT_BIG(*) AS TotalGroups,
@@ -332,9 +323,135 @@ GroupTotals AS (
         ) AS ClosedGroups
 
     FROM dbo.OpportunityGroups
+),
+
+-- Extraction-run statistics
+ExtractionTotals AS (
+    SELECT
+        COUNT_BIG(
+            CASE WHEN r.RunStatus = 'Success'
+            THEN 1 END
+        ) AS SuccessfulRuns,
+
+        COUNT_BIG(
+            CASE WHEN r.RunStatus = 'NoNewRecords'
+            THEN 1 END
+        ) AS NoNewRecordsRuns,
+
+        COUNT_BIG(
+            CASE WHEN r.RunStatus = 'Partial'
+            THEN 1 END
+        ) AS PartialRuns,
+
+        COUNT_BIG(
+            CASE WHEN r.RunStatus = 'Failed'
+            THEN 1 END
+        ) AS FailedRuns,
+
+        MAX(r.ExtractDate) AS LastRunDate,
+
+        MAX(
+            CASE
+                WHEN r.RunStatus = 'Success'
+                THEN r.ExtractDate
+            END
+        ) AS LastSuccessfulExtractionDate,
+
+        MAX(
+            CASE
+                WHEN r.RunStatus IN (
+                    'Success',
+                    'NoNewRecords',
+                    'Partial'
+                )
+                THEN r.ExtractDate
+            END
+        ) AS LastAcceptedExtractionDate,
+
+        COUNT_BIG(
+            CASE
+                WHEN r.RunStatus IN (
+                    'Success',
+                    'NoNewRecords'
+                )
+                THEN 1
+            END
+        ) AS AcceptedSuccessfulRuns,
+
+        COUNT_BIG(
+            CASE
+                WHEN r.RunStatus IN (
+                    'Success',
+                    'NoNewRecords',
+                    'Partial',
+                    'Failed'
+                )
+                THEN 1
+            END
+        ) AS CompletedRuns,
+
+        COUNT_BIG(
+            CASE
+                WHEN r.ExtractDate = b.TodayDate
+                 AND r.RunStatus IN ('Failed', 'Partial')
+                THEN 1
+            END
+        ) AS ExtractionFailuresToday,
+
+        COUNT_BIG(
+            CASE
+                WHEN r.ExtractDate = b.TodayDate
+                 AND r.RunStatus = 'Failed'
+                THEN 1
+            END
+        ) AS FailedRunsToday,
+
+        COUNT_BIG(
+            CASE
+                WHEN r.ExtractDate = b.TodayDate
+                 AND r.RunStatus = 'Partial'
+                THEN 1
+            END
+        ) AS PartialRunsToday,
+
+        COALESCE(
+            SUM(
+                CASE
+                    WHEN r.ExtractDate = b.TodayDate
+                     AND r.RunStatus IN (
+                         'Success',
+                         'NoNewRecords',
+                         'Partial'
+                     )
+                    THEN CAST(r.NewRecords AS BIGINT)
+                    ELSE 0
+                END
+            ),
+            0
+        ) AS NewOpportunitiesToday,
+
+        COALESCE(
+            SUM(
+                CASE
+                    WHEN r.ExtractDate = b.TodayDate
+                     AND r.RunStatus IN (
+                         'Success',
+                         'NoNewRecords',
+                         'Partial'
+                     )
+                    THEN CAST(r.UpdatedRecords AS BIGINT)
+                    ELSE 0
+                END
+            ),
+            0
+        ) AS UpdatedOpportunitiesToday
+
+    FROM dbo.ExtractionRuns AS r
+    CROSS JOIN DateBounds AS b
 )
 
 SELECT
+    -- Overall opportunities
     o.TotalOpportunities,
     o.NewToday,
 
@@ -348,45 +465,60 @@ SELECT
     o.ReviewAnalyze,
     o.ReviewSkip,
 
+    -- Today's sources
     t.SourcesReceivedToday,
     t.OpportunitiesReceivedToday,
 
+    -- Group statistics
     g.TotalGroups,
     g.OpenGroups,
     g.InProgressGroups,
     g.PendingGroups,
     g.ClosedGroups,
 
-    -- Preserve extraction-health output columns as NULL
-    -- until the ExtractionRuns integration is enabled.
-    CAST(NULL AS BIGINT) AS SuccessfulRuns,
-    CAST(NULL AS BIGINT) AS NoNewRecordsRuns,
-    CAST(NULL AS BIGINT) AS PartialRuns,
-    CAST(NULL AS BIGINT) AS FailedRuns,
+    -- Extraction statistics
+    e.SuccessfulRuns,
+    e.NoNewRecordsRuns,
+    e.PartialRuns,
+    e.FailedRuns,
 
-    CAST(NULL AS DATETIME2(3)) AS LastRunAt,
-    CAST(NULL AS DATETIME2(3))
+    -- Only dates are known; no actual run times are available.
+    e.LastRunDate,
+    e.LastSuccessfulExtractionDate,
+    e.LastAcceptedExtractionDate,
+
+    -- Backward-compatible fields.
+    -- These represent midnight on the recorded extraction date,
+    -- NOT an actual run timestamp. Display as DATE only.
+    CAST(e.LastRunDate AS DATETIME2(3))
+        AS LastRunAt,
+
+    CAST(e.LastSuccessfulExtractionDate AS DATETIME2(3))
         AS LastSuccessfulExtractionAt,
-    CAST(NULL AS DATETIME2(3))
+
+    CAST(e.LastAcceptedExtractionDate AS DATETIME2(3))
         AS LastAcceptedExtractionAt,
 
-    CAST(NULL AS DECIMAL(5,2)) AS SuccessRate,
+    CAST(
+        COALESCE(
+            100.0 * e.AcceptedSuccessfulRuns
+            / NULLIF(e.CompletedRuns, 0),
+            0
+        )
+        AS DECIMAL(5,2)
+    ) AS SuccessRate,
 
-    CAST(NULL AS BIGINT) AS ExtractionFailuresToday,
-    CAST(NULL AS BIGINT) AS FailedRunsToday,
-    CAST(NULL AS BIGINT) AS PartialRunsToday,
+    e.ExtractionFailuresToday,
+    e.FailedRunsToday,
+    e.PartialRunsToday,
 
-    CAST(NULL AS BIGINT) AS NewOpportunitiesToday,
-    CAST(NULL AS BIGINT) AS UpdatedOpportunitiesToday
-
-    -- Extraction-run calculations (disabled)
-    -- FROM dbo.ExtractionRuns
-    -- RunStatus, StartedAt, CompletedAt,
-    -- NewRecords, UpdatedRecords
+    e.NewOpportunitiesToday,
+    e.UpdatedOpportunitiesToday
 
 FROM OpportunityTotals AS o
 CROSS JOIN TodayGroups AS t
-CROSS JOIN GroupTotals AS g;
+CROSS JOIN GroupTotals AS g
+CROSS JOIN ExtractionTotals AS e;
 GO
 
 
