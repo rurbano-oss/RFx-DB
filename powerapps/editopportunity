@@ -1,0 +1,66 @@
+onselect
+
+If(
+    varOpportunitySaving,
+    false,
+
+    Set(varOpportunitySaving, true);
+
+    IfError(
+        'ibc-sql-dev-db'.dbouspSaveOpportunityReview(
+            {
+                OpportunityID: varEditingOpportunityID,
+                ReviewDecision: ddEditReviewStatus.Selected.Value,
+                Comments: txtEditReviewNotes.Text,
+                ReviewedBy: User().Email,
+                GroupID: varSelectedGroupID
+            }
+        ),
+
+        Notify(
+            "Failed to save opportunity review: " &
+            FirstError.Message,
+            NotificationType.Error
+        ),
+
+        Notify(
+            "Opportunity review saved successfully.",
+            NotificationType.Success
+        );
+
+        Set(varShowEditOpportunity, false)
+    );
+
+    Set(varOpportunitySaving, false)
+)
+
+Set(
+    varOpportunityResponse,
+    'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+        {
+            GroupID: varSelectedGroupID,
+            PageNumber: varOpportunityPage,
+            PageSize: varOpportunityPageSize
+        }
+    )
+);
+
+ClearCollect(
+    colOpportunityPage,
+    ForAll(
+        Sequence(
+            CountRows(varOpportunityResponse.ResultSets.Table1)
+        ) As row,
+        Patch(
+            Index(
+                varOpportunityResponse.ResultSets.Table1,
+                row.Value
+            ),
+            {
+                RowNumber:
+                    (varOpportunityPage - 1) *
+                    varOpportunityPageSize + row.Value
+            }
+        )
+    )
+);
