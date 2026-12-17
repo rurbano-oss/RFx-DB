@@ -1,0 +1,59 @@
+Next button: OnSelect
+If(
+    varGroupPage < varGroupTotalPages,
+    Set(varGroupPage, varGroupPage + 1);
+
+    Set(
+        varGroupResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityGroupsPaged(
+            {
+                PageNumber: varGroupPage,
+                PageSize: varGroupPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colGroupPage,
+        varGroupResponse.ResultSets.Table1
+    )
+)
+
+Previous button: OnSelect
+If(
+    varGroupPage > 1,
+    Set(varGroupPage, varGroupPage - 1);
+
+    Set(
+        varGroupResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityGroupsPaged(
+            {
+                PageNumber: varGroupPage,
+                PageSize: varGroupPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colGroupPage,
+        varGroupResponse.ResultSets.Table1
+    )
+)
+
+Pagination display
+Set your existing page indicator's Text property:
+"Page " & varGroupPage & " of " & varGroupTotalPages
+
+For the Next button's DisplayMode:
+If(
+    varGroupPage >= varGroupTotalPages,
+    DisplayMode.Disabled,
+    DisplayMode.Edit
+)
+
+For the Previous button's DisplayMode:
+If(
+    varGroupPage <= 1,
+    DisplayMode.Disabled,
+    DisplayMode.Edit
+)
