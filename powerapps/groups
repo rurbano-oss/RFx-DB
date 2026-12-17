@@ -15,11 +15,25 @@ If(
 
     ClearCollect(
         colGroupPage,
-        varGroupResponse.ResultSets.Table1
+        ForAll(
+            Sequence(
+                CountRows(varGroupResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varGroupResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varGroupPage - 1) * varGroupPageSize
+                        + row.Value
+                }
+            )
+        )
     )
 )
 
-Previous button: OnSelect
 If(
     varGroupPage > 1,
     Set(varGroupPage, varGroupPage - 1);
@@ -36,7 +50,22 @@ If(
 
     ClearCollect(
         colGroupPage,
-        varGroupResponse.ResultSets.Table1
+        ForAll(
+            Sequence(
+                CountRows(varGroupResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varGroupResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varGroupPage - 1) * varGroupPageSize
+                        + row.Value
+                }
+            )
+        )
     )
 )
 
