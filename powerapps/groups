@@ -34,6 +34,8 @@ If(
     )
 )
 
+Previous Button: OnSelect
+
 If(
     varGroupPage > 1,
     Set(varGroupPage, varGroupPage - 1);
@@ -86,3 +88,20 @@ If(
     DisplayMode.Disabled,
     DisplayMode.Edit
 )
+
+View Button On Select
+
+Set(
+    varSelectedGroup,
+    ThisItem
+);
+
+Set(
+    varSelectedGroupID,
+    ThisItem.GroupID
+);
+
+Navigate(
+    scrOpportunityReview,
+    ScreenTransition.Fade
+);

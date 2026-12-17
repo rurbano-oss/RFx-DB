@@ -1,0 +1,21 @@
+Onvisible
+
+Set(varOpportunityPage, 1);
+Set(varOpportunityPageSize, 10);
+
+Set(
+    varOpportunityResponse,
+    'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+        {
+            GroupID: varSelectedGroupID,
+            PageNumber: varOpportunityPage,
+            PageSize: varOpportunityPageSize
+        }
+    )
+);
+
+ClearCollect(
+    colOpportunityPage,
+    varOpportunityResponse.ResultSets.Table1
+);
+
