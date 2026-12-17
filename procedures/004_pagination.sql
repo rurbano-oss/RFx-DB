@@ -3,43 +3,137 @@
 -- Catalog date filters use Eastern calendar dates with UTC timestamp boundaries.
 
 CREATE OR ALTER PROCEDURE dbo.usp_GetOpportunityGroupsPaged
- @PageNumber INT = 1, @PageSize INT = 20,
- @Search NVARCHAR(255) = NULL, @SourceID INT = NULL,
- @FromDate DATE = NULL, @ToDate DATE = NULL,
- @Status NVARCHAR(30) = NULL
+    @PageNumber INT = 1,
+    @PageSize INT = 20,
+    @Search NVARCHAR(255) = NULL,
+    @SourceID INT = NULL,
+    @FromDate DATE = NULL,
+    @ToDate DATE = NULL,
+    @Status NVARCHAR(30) = NULL
 AS
 BEGIN
- SET NOCOUNT ON;
- IF @PageNumber IS NULL OR @PageNumber < 1 OR @PageSize IS NULL OR @PageSize NOT BETWEEN 1 AND 100
-     THROW 50001,'Invalid pagination parameters.',1;
- IF @FromDate IS NOT NULL AND @ToDate IS NOT NULL AND @FromDate > @ToDate
-     THROW 50002,'FromDate cannot exceed ToDate.',1;
- DECLARE @Offset BIGINT=(CONVERT(BIGINT,@PageNumber)-1)*@PageSize;
- SET @Search=NULLIF(LTRIM(RTRIM(@Search)),'');
- SET @Status=NULLIF(LTRIM(RTRIM(@Status)),'');
- ;WITH Filtered AS (
-    SELECT g.GroupID,g.RunID,g.ExtractDate,g.SourceID,g.SourceName,
-           g.OpportunityCount,g.TotalOpportunities,g.ReviewedCount,g.PendingCount,g.ReviewProgress,
-           g.GroupStatus,g.ModifiedBy,g.ModifiedAt,
-           g.ExtractionStartedAt,g.ExtractionCompletedAt,g.ExtractionStatus
-    FROM dbo.vwOpportunityGroups g
-    WHERE (@Search IS NULL OR g.SourceName LIKE '%'+@Search+'%'
-        OR CONVERT(NVARCHAR(30),g.GroupID) LIKE '%'+@Search+'%')
-      AND (@SourceID IS NULL OR g.SourceID=@SourceID)
-      AND (@FromDate IS NULL OR g.ExtractDate>=@FromDate)
-      AND (@ToDate IS NULL OR g.ExtractDate<=@ToDate)
-      AND (@Status IS NULL OR g.GroupStatus=@Status)
- ), Ranked AS (
-   SELECT *,ROW_NUMBER() OVER (ORDER BY ExtractDate DESC,GroupID DESC) AS RowNum FROM Filtered
- ), Meta AS (SELECT COUNT_BIG(*) AS TotalRecords FROM Filtered)
- SELECT g.GroupID,g.RunID,g.ExtractDate,g.SourceID,g.SourceName,
-        g.OpportunityCount,g.TotalOpportunities,g.ReviewedCount,g.PendingCount,g.ReviewProgress,
-        g.GroupStatus,g.ModifiedBy,g.ModifiedAt,g.ExtractionStartedAt,
-        g.ExtractionCompletedAt,g.ExtractionStatus,
-        m.TotalRecords,@PageNumber AS PageNumber,@PageSize AS PageSize,
-        CONVERT(BIT,CASE WHEN g.GroupID IS NULL THEN 0 ELSE 1 END) AS HasData
- FROM Meta m LEFT JOIN Ranked g ON g.RowNum > @Offset AND g.RowNum <= @Offset+@PageSize
- ORDER BY g.RowNum;
+    SET NOCOUNT ON;
+
+    -- Validate pagination
+    IF @PageNumber IS NULL
+       OR @PageNumber < 1
+       OR @PageSize IS NULL
+       OR @PageSize NOT BETWEEN 1 AND 100
+        THROW 50001, 'Invalid pagination parameters.', 1;
+
+    -- Validate date range
+    IF @FromDate IS NOT NULL
+       AND @ToDate IS NOT NULL
+       AND @FromDate > @ToDate
+        THROW 50002, 'FromDate cannot exceed ToDate.', 1;
+
+    DECLARE @Offset BIGINT =
+        (CONVERT(BIGINT, @PageNumber) - 1) * @PageSize;
+
+    SET @Search = NULLIF(LTRIM(RTRIM(@Search)), '');
+    SET @Status = NULLIF(LTRIM(RTRIM(@Status)), '');
+
+    ;WITH Filtered AS
+    (
+        SELECT
+            g.GroupID,
+            g.ExtractDate,
+            g.SourceID,
+            g.SourceName,
+            g.OpportunityCount,
+            g.TotalOpportunities,
+            g.ReviewedCount,
+            g.PendingCount,
+            g.ReviewProgress,
+            g.GroupStatus,
+            g.ModifiedBy,
+            g.ModifiedAt
+
+        FROM dbo.vwOpportunityGroups AS g
+
+        WHERE
+            (
+                @Search IS NULL
+                OR g.SourceName LIKE '%' + @Search + '%'
+                OR CONVERT(NVARCHAR(30), g.GroupID)
+                    LIKE '%' + @Search + '%'
+            )
+
+            AND (
+                @SourceID IS NULL
+                OR g.SourceID = @SourceID
+            )
+
+            AND (
+                @FromDate IS NULL
+                OR g.ExtractDate >= @FromDate
+            )
+
+            AND (
+                @ToDate IS NULL
+                OR g.ExtractDate <= @ToDate
+            )
+
+            AND (
+                @Status IS NULL
+                OR g.GroupStatus = @Status
+            )
+    ),
+
+    Ranked AS
+    (
+        SELECT
+            *,
+            ROW_NUMBER() OVER (
+                ORDER BY ExtractDate DESC, GroupID DESC
+            ) AS RowNum
+        FROM Filtered
+    ),
+
+    Meta AS
+    (
+        SELECT
+            COUNT_BIG(*) AS TotalRecords
+        FROM Filtered
+    )
+
+    SELECT
+        g.GroupID,
+        g.ExtractDate,
+        g.SourceID,
+        g.SourceName,
+
+        g.OpportunityCount,
+        g.TotalOpportunities,
+        g.ReviewedCount,
+        g.PendingCount,
+        g.ReviewProgress,
+
+        g.GroupStatus,
+        g.ModifiedBy,
+        g.ModifiedAt,
+
+        m.TotalRecords,
+
+        @PageNumber AS PageNumber,
+        @PageSize AS PageSize,
+
+        CONVERT(
+            BIT,
+            CASE
+                WHEN g.GroupID IS NULL THEN 0
+                ELSE 1
+            END
+        ) AS HasData
+
+    FROM Meta AS m
+
+    LEFT JOIN Ranked AS g
+        ON g.RowNum > @Offset
+       AND g.RowNum <= @Offset + @PageSize
+
+    ORDER BY g.RowNum;
+
 END;
 GO
 
