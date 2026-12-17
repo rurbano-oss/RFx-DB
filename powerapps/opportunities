@@ -173,3 +173,76 @@ If(
     DisplayMode.Disabled,
     DisplayMode.Edit
 )
+
+
+Items per page on change
+
+
+Set(
+    varOpportunityPageSize,
+    Value(ddOpportunityPageSize.Selected.Value)
+);
+
+Set(varOpportunityPage, 1);
+
+Set(varOpportunityLoading, true);
+
+IfError(
+    Set(
+        varOpportunityResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+            {
+                GroupID: varSelectedGroupID,
+                PageNumber: varOpportunityPage,
+                PageSize: varOpportunityPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colOpportunityPage,
+        ForAll(
+            Sequence(
+                CountRows(varOpportunityResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varOpportunityResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varOpportunityPage - 1) *
+                        varOpportunityPageSize +
+                        row.Value
+                }
+            )
+        )
+    );
+
+    Set(
+        varOpportunityTotal,
+        Coalesce(
+            First(varOpportunityResponse.ResultSets.Table1).TotalRecords,
+            0
+        )
+    );
+
+    Set(
+        varOpportunityTotalPages,
+        Max(
+            1,
+            RoundUp(
+                varOpportunityTotal / varOpportunityPageSize,
+                0
+            )
+        )
+    ),
+
+    Notify(
+        "Failed to load opportunities: " & FirstError.Message,
+        NotificationType.Error
+    )
+);
+
+Set(varOpportunityLoading, false);
