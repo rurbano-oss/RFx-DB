@@ -1,74 +1,45 @@
+onvisible
+
+Set(varGroupPage, 1);
+Set(varGroupPageSize, 10);
+
+Set(varGroupSearch, Blank());
+Set(varGroupSourceID, Blank());
+Set(varGroupFromDate, Blank());
+Set(varGroupToDate, Blank());
+Set(varGroupStatus, Blank());
+
+Set(varGroupTotal, 0);
+Set(varGroupTotalPages, 1);
+Set(varGroupLoading, false);
+
+Select(btnLoadGroups);
+
 Next button: OnSelect
 If(
+    !varGroupLoading &&
     varGroupPage < varGroupTotalPages,
-    Set(varGroupPage, varGroupPage + 1);
 
     Set(
-        varGroupResponse,
-        'ibc-sql-dev-db'.dbouspGetOpportunityGroupsPaged(
-            {
-                PageNumber: varGroupPage,
-                PageSize: varGroupPageSize
-            }
-        )
+        varGroupPage,
+        varGroupPage + 1
     );
 
-    ClearCollect(
-        colGroupPage,
-        ForAll(
-            Sequence(
-                CountRows(varGroupResponse.ResultSets.Table1)
-            ) As row,
-            Patch(
-                Index(
-                    varGroupResponse.ResultSets.Table1,
-                    row.Value
-                ),
-                {
-                    RowNumber:
-                        (varGroupPage - 1) * varGroupPageSize
-                        + row.Value
-                }
-            )
-        )
-    )
+    Select(btnLoadGroups)
 )
 
 Previous Button: OnSelect
 
 If(
+    !varGroupLoading &&
     varGroupPage > 1,
-    Set(varGroupPage, varGroupPage - 1);
 
     Set(
-        varGroupResponse,
-        'ibc-sql-dev-db'.dbouspGetOpportunityGroupsPaged(
-            {
-                PageNumber: varGroupPage,
-                PageSize: varGroupPageSize
-            }
-        )
+        varGroupPage,
+        varGroupPage - 1
     );
 
-    ClearCollect(
-        colGroupPage,
-        ForAll(
-            Sequence(
-                CountRows(varGroupResponse.ResultSets.Table1)
-            ) As row,
-            Patch(
-                Index(
-                    varGroupResponse.ResultSets.Table1,
-                    row.Value
-                ),
-                {
-                    RowNumber:
-                        (varGroupPage - 1) * varGroupPageSize
-                        + row.Value
-                }
-            )
-        )
-    )
+    Select(btnLoadGroups)
 )
 
 Pagination display
@@ -77,6 +48,7 @@ Set your existing page indicator's Text property:
 
 For the Next button's DisplayMode:
 If(
+    varGroupLoading ||
     varGroupPage >= varGroupTotalPages,
     DisplayMode.Disabled,
     DisplayMode.Edit
@@ -84,6 +56,7 @@ If(
 
 For the Previous button's DisplayMode:
 If(
+    varGroupLoading ||
     varGroupPage <= 1,
     DisplayMode.Disabled,
     DisplayMode.Edit
@@ -91,17 +64,184 @@ If(
 
 View Button On Select
 
-Set(
-    varSelectedGroup,
-    ThisItem
-);
-
-Set(
-    varSelectedGroupID,
-    ThisItem.GroupID
-);
+Set(varSelectedGroupID, ThisItem.GroupID);
+Set(varSelectedGroupDate, ThisItem.ExtractDate);
+Set(varSelectedGroupSource, ThisItem.SourceName);
+Set(varSelectedGroupCount, ThisItem.OpportunityCount);
+Set(varSelectedGroupStatus, ThisItem.GroupStatus);
 
 Navigate(
-    scrOpportunityReview,
+    scrOpportunities,
     ScreenTransition.Fade
 );
+
+btnloadgroups OnSelect
+
+Set(varGroupLoading, true);
+
+IfError(
+    Set(
+        varGroupResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityGroupsPaged(
+            {
+                PageNumber: varGroupPage,
+                PageSize: varGroupPageSize,
+
+                Search: varGroupSearch,
+                SourceID: varGroupSourceID,
+                FromDate: varGroupFromDate,
+                ToDate: varGroupToDate,
+                Status: varGroupStatus
+            }
+        )
+    );
+
+    ClearCollect(
+        colGroupPage,
+        ForAll(
+            Sequence(
+                CountRows(varGroupResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varGroupResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varGroupPage - 1) * varGroupPageSize
+                        + row.Value
+                }
+            )
+        )
+    );
+
+    Set(
+        varGroupTotal,
+        Coalesce(
+            First(varGroupResponse.ResultSets.Table1).TotalRecords,
+            0
+        )
+    );
+
+    Set(
+        varGroupTotalPages,
+        Max(
+            1,
+            RoundUp(
+                varGroupTotal / varGroupPageSize,
+                0
+            )
+        )
+    ),
+
+    Notify(
+        "Failed to load opportunity groups: " & FirstError.Message,
+        NotificationType.Error
+    )
+);
+
+Set(varGroupLoading, false);
+
+Items per page on change
+
+Set(
+    varGroupPageSize,
+    Value(ddGroupPageSize.Selected.Value)
+);
+
+Set(varGroupPage, 1);
+
+Select(btnLoadGroups);
+
+
+
+
+Apply button on Select
+
+If(
+    !IsBlank(dpGroupFrom.SelectedDate) &&
+    !IsBlank(dpGroupTo.SelectedDate) &&
+    dpGroupFrom.SelectedDate > dpGroupTo.SelectedDate,
+
+    Notify(
+        "From Date cannot be later than To Date.",
+        NotificationType.Warning
+    ),
+
+    Set(
+        varGroupSearch,
+        If(
+            IsBlank(Trim(txtGroupSearch.Text)),
+            Blank(),
+            Trim(txtGroupSearch.Text)
+        )
+    );
+
+    Set(
+        varGroupFromDate,
+        dpGroupFrom.SelectedDate
+    );
+
+    Set(
+        varGroupToDate,
+        dpGroupTo.SelectedDate
+    );
+
+    Set(
+        varGroupSourceID,
+        If(
+            ddGroupSource.Selected.SourceName = "All",
+            Blank(),
+            ddGroupSource.Selected.SourceID
+        )
+    );
+
+    Set(
+        varGroupStatus,
+        If(
+            ddGroupStatus.Selected.Value = "All",
+            Blank(),
+            ddGroupStatus.Selected.Value
+        )
+    );
+
+    Set(varGroupPage, 1);
+
+    Select(btnLoadGroups)
+)
+
+
+Clear button
+
+Reset(txtGroupSearch);
+Reset(dpGroupFrom);
+Reset(dpGroupTo);
+Reset(ddGroupSource);
+Reset(ddGroupStatus);
+
+Set(varGroupSearch, Blank());
+Set(varGroupSourceID, Blank());
+Set(varGroupFromDate, Blank());
+Set(varGroupToDate, Blank());
+Set(varGroupStatus, Blank());
+
+Set(varGroupPage, 1);
+
+Select(btnLoadGroups);
+
+Showing X–Y of Z label
+
+"Showing " &
+If(
+    varGroupTotal = 0,
+    0,
+    (varGroupPage - 1) * varGroupPageSize + 1
+) &
+"-" &
+Min(
+    varGroupPage * varGroupPageSize,
+    varGroupTotal
+) &
+" of " &
+varGroupTotal
