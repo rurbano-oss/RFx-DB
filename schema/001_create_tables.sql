@@ -27,7 +27,7 @@ CREATE TABLE dbo.ExtractionRuns (
     RunID BIGINT IDENTITY(1,1) NOT NULL,
     SourceID INT NOT NULL,
 
-    StartedAt DATETIME2(3) NOT NULL,
+    StartedAt DATETIME2(3) NULL,
     CompletedAt DATETIME2(3) NULL,
 
     RunStatus NVARCHAR(30) NOT NULL
