@@ -15,6 +15,27 @@ Set(varGroupLoading, false);
 
 Select(btnLoadGroups);
 
+ClearCollect(
+    colGroupSources,
+    {
+        SourceID: Blank(),
+        SourceName: "All"
+    }
+);
+
+Collect(
+    colGroupSources,
+    SortByColumns(
+        ShowColumns(
+            Sources,
+            SourceID,
+            SourceName
+        ),
+        "SourceName",
+        SortOrder.Ascending
+    )
+);
+
 Next button: OnSelect
 If(
     !varGroupLoading &&
