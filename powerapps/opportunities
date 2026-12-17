@@ -65,3 +65,111 @@ IfError(
 
 Set(varOpportunityLoading, false);
 
+
+
+Page indicator → Text
+"Page " & varOpportunityPage &
+" of " & varOpportunityTotalPages
+
+Showing X–Y of Z → Text
+"Showing " &
+If(
+    varOpportunityTotal = 0,
+    0,
+    (varOpportunityPage - 1) * varOpportunityPageSize + 1
+) &
+"-" &
+Min(
+    varOpportunityPage * varOpportunityPageSize,
+    varOpportunityTotal
+) &
+" of " &
+varOpportunityTotal
+
+Step 5 — Next button → OnSelect
+If(
+    varOpportunityPage < varOpportunityTotalPages,
+    Set(varOpportunityPage, varOpportunityPage + 1);
+
+    Set(
+        varOpportunityResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+            {
+                GroupID: varSelectedGroupID,
+                PageNumber: varOpportunityPage,
+                PageSize: varOpportunityPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colOpportunityPage,
+        ForAll(
+            Sequence(
+                CountRows(varOpportunityResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varOpportunityResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varOpportunityPage - 1) *
+                        varOpportunityPageSize + row.Value
+                }
+            )
+        )
+    )
+)
+
+Next → DisplayMode
+If(
+    varOpportunityPage >= varOpportunityTotalPages,
+    DisplayMode.Disabled,
+    DisplayMode.Edit
+)
+
+Step 6 — Previous button → OnSelect
+If(
+    varOpportunityPage > 1,
+    Set(varOpportunityPage, varOpportunityPage - 1);
+
+    Set(
+        varOpportunityResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+            {
+                GroupID: varSelectedGroupID,
+                PageNumber: varOpportunityPage,
+                PageSize: varOpportunityPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colOpportunityPage,
+        ForAll(
+            Sequence(
+                CountRows(varOpportunityResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varOpportunityResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varOpportunityPage - 1) *
+                        varOpportunityPageSize + row.Value
+                }
+            )
+        )
+    )
+)
+
+Previous → DisplayMode
+If(
+    varOpportunityPage <= 1,
+    DisplayMode.Disabled,
+    DisplayMode.Edit
+)
