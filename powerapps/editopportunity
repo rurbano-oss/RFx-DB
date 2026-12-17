@@ -64,3 +64,25 @@ ClearCollect(
         )
     )
 );
+
+
+handoff
+
+If(
+    ddEditReviewStatus.Selected.Value in ["TBD", "Analyze"],
+
+    IfError(
+        'ibc-sql-dev-db'.dbouspRFxHandoff(
+            {
+                OpportunityID: varEditingOpportunityID,
+                ReviewStatus: ddEditReviewStatus.Selected.Value
+            }
+        ),
+
+        Notify(
+            "Review saved, but RFx handoff failed: " &
+            FirstError.Message,
+            NotificationType.Warning
+        )
+    )
+);
