@@ -2,20 +2,66 @@ Onvisible
 
 Set(varOpportunityPage, 1);
 Set(varOpportunityPageSize, 10);
+Set(varOpportunityTotal, 0);
+Set(varOpportunityTotalPages, 1);
+Set(varOpportunityLoading, true);
 
-Set(
-    varOpportunityResponse,
-    'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
-        {
-            GroupID: varSelectedGroupID,
-            PageNumber: varOpportunityPage,
-            PageSize: varOpportunityPageSize
-        }
+IfError(
+    Set(
+        varOpportunityResponse,
+        'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+            {
+                GroupID: varSelectedGroupID,
+                PageNumber: varOpportunityPage,
+                PageSize: varOpportunityPageSize
+            }
+        )
+    );
+
+    ClearCollect(
+        colOpportunityPage,
+        ForAll(
+            Sequence(
+                CountRows(varOpportunityResponse.ResultSets.Table1)
+            ) As row,
+            Patch(
+                Index(
+                    varOpportunityResponse.ResultSets.Table1,
+                    row.Value
+                ),
+                {
+                    RowNumber:
+                        (varOpportunityPage - 1) *
+                        varOpportunityPageSize + row.Value
+                }
+            )
+        )
+    );
+
+    Set(
+        varOpportunityTotal,
+        Coalesce(
+            First(varOpportunityResponse.ResultSets.Table1).TotalRecords,
+            0
+        )
+    );
+
+    Set(
+        varOpportunityTotalPages,
+        Max(
+            1,
+            RoundUp(
+                varOpportunityTotal / varOpportunityPageSize,
+                0
+            )
+        )
+    ),
+
+    Notify(
+        "Failed to load opportunities: " & FirstError.Message,
+        NotificationType.Error
     )
 );
 
-ClearCollect(
-    colOpportunityPage,
-    varOpportunityResponse.ResultSets.Table1
-);
+Set(varOpportunityLoading, false);
 
