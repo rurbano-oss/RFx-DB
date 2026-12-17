@@ -87,11 +87,23 @@ IfError(
                 PageNumber: varGroupPage,
                 PageSize: varGroupPageSize,
 
-                Search: varGroupSearch,
-                SourceID: varGroupSourceID,
-                FromDate: varGroupFromDate,
-                ToDate: varGroupToDate,
-                Status: varGroupStatus
+                Search: Coalesce(varGroupSearch, ""),
+                SourceID: If(
+                    IsBlank(varGroupSourceID),
+                    Blank(),
+                    varGroupSourceID
+                ),
+                FromDate: If(
+                    IsBlank(varGroupFromDate),
+                    Blank(),
+                    varGroupFromDate
+                ),
+                ToDate: If(
+                    IsBlank(varGroupToDate),
+                    Blank(),
+                    varGroupToDate
+                ),
+                Status: Coalesce(varGroupStatus, "")
             }
         )
     );
