@@ -1,0 +1,19 @@
+EXEC dbo.usp_SaveOpportunityReview
+    @OpportunityID = 7038,
+    @ReviewDecision = 'Analyze',
+    @Comments = 'Review workflow validation',
+    @ReviewedBy = 'QA Test',
+    @GroupID = 584;
+
+SELECT
+    GroupID,
+    SourceName,
+    OpportunityCount,
+    ReviewedCount,
+    PendingCount,
+    ReviewProgress,
+    GroupStatus,
+    ModifiedBy,
+    ModifiedAt
+FROM dbo.vwOpportunityGroups
+WHERE GroupID = 584;
