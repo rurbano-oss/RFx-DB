@@ -1,0 +1,31 @@
+SELECT
+    cc.name AS ConstraintName,
+    cc.definition AS ConstraintDefinition
+FROM sys.check_constraints cc
+WHERE cc.parent_object_id =
+    OBJECT_ID('dbo.Opportunities');
+
+
+SELECT
+    c.name AS ColumnName,
+    dc.name AS DefaultConstraintName,
+    dc.definition AS DefaultValue
+FROM sys.columns c
+LEFT JOIN sys.default_constraints dc
+    ON c.default_object_id = dc.object_id
+WHERE c.object_id = OBJECT_ID('dbo.Opportunities')
+  AND c.name = 'ReviewStatus';
+
+
+
+    UPDATE o
+SET
+    o.ReviewStatus = 'Open',
+    o.ModifiedAt = SYSUTCDATETIME()
+FROM dbo.Opportunities o
+WHERE o.ReviewStatus = 'TBD'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM dbo.OpportunityReviews r
+      WHERE r.OpportunityID = o.OpportunityID
+  );
