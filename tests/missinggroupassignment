@@ -33,7 +33,7 @@ GROUP BY
     ExtractDate;
 
 --------------------------------------------------
--- 3. Process each source/date combination
+-- 3. Declare variables
 --------------------------------------------------
 
 DECLARE @SourceID INT;
@@ -44,21 +44,32 @@ DECLARE @RunID INT;
 DECLARE @GroupID INT;
 DECLARE @InsertedCount INT;
 
+DECLARE @RunStatus NVARCHAR(50);
+DECLARE @ResultStatus NVARCHAR(50);
+
 DECLARE @Results TABLE (
     SourceID INT,
     ExtractDate DATE,
-    RunID INT,
-    GroupID INT,
-    InsertedCount INT
+    RunID INT NULL,
+    GroupID INT NULL,
+    InsertedCount INT,
+    ResultStatus NVARCHAR(50)
 );
 
+--------------------------------------------------
+-- 4. Cursor for source/date groups
+--------------------------------------------------
+
 DECLARE group_cursor CURSOR LOCAL FAST_FORWARD FOR
+
 SELECT
     SourceID,
     ExtractDate,
     OpportunityCount
 FROM #PendingGroups
-ORDER BY ExtractDate, SourceID;
+ORDER BY
+    ExtractDate,
+    SourceID;
 
 BEGIN TRY
 
@@ -75,60 +86,52 @@ BEGIN TRY
     WHILE @@FETCH_STATUS = 0
     BEGIN
 
+        --------------------------------------------------
+        -- Reset variables
+        --------------------------------------------------
+
         SET @RunID = NULL;
         SET @GroupID = NULL;
+        SET @RunStatus = NULL;
         SET @InsertedCount = 0;
+        SET @ResultStatus = 'Success';
 
         --------------------------------------------------
-        -- 4. Find existing OpportunityGroup
+        -- 5. Find existing successful ExtractionRun
         --------------------------------------------------
 
         SELECT TOP (1)
-            @GroupID = GroupID,
-            @RunID = RunID
-        FROM dbo.OpportunityGroups WITH (UPDLOCK, HOLDLOCK)
+            @RunID = RunID,
+            @RunStatus = RunStatus
+        FROM dbo.ExtractionRuns WITH (UPDLOCK, HOLDLOCK)
         WHERE SourceID = @SourceID
           AND ExtractDate = @ExtractDate
-        ORDER BY GroupID DESC;
+          AND RunStatus = 'Success'
+        ORDER BY RunID DESC;
 
         --------------------------------------------------
-        -- 5. Find existing ExtractionRun if needed
+        -- 6. Check if any other ExtractionRun exists
         --------------------------------------------------
 
         IF @RunID IS NULL
         BEGIN
 
             SELECT TOP (1)
-                @RunID = RunID
+                @RunID = RunID,
+                @RunStatus = RunStatus
             FROM dbo.ExtractionRuns WITH (UPDLOCK, HOLDLOCK)
             WHERE SourceID = @SourceID
               AND ExtractDate = @ExtractDate
-              AND RunStatus = 'Success'
             ORDER BY RunID DESC;
 
         END;
 
         --------------------------------------------------
-        -- 6. Create ExtractionRun if missing
+        -- 7. Create ExtractionRun if completely missing
         --------------------------------------------------
 
         IF @RunID IS NULL
         BEGIN
-
-            -- Never turn a recorded failed or
-            -- incomplete extraction into Success.
-
-            IF EXISTS (
-                SELECT 1
-                FROM dbo.ExtractionRuns
-                WHERE SourceID = @SourceID
-                  AND ExtractDate = @ExtractDate
-            )
-            BEGIN
-                THROW 50001,
-                    'Existing extraction run requires review.',
-                    1;
-            END;
 
             INSERT INTO dbo.ExtractionRuns (
                 SourceID,
@@ -146,61 +149,96 @@ BEGIN TRY
                 @OpportunityCount,
                 0,
                 0,
-                'BACKFILL - Created from existing opportunity data.'
+                NULL
             );
 
             SET @RunID = CONVERT(INT, SCOPE_IDENTITY());
+            SET @RunStatus = 'Success';
 
         END;
 
         --------------------------------------------------
-        -- 7. Create OpportunityGroup if missing
+        -- 8. Process only successful ExtractionRuns
         --------------------------------------------------
 
-        IF @GroupID IS NULL
+        IF @RunStatus = 'Success'
         BEGIN
 
-            INSERT INTO dbo.OpportunityGroups (
-                RunID,
-                SourceID,
-                ExtractDate,
-                GroupStatus
-            )
-            VALUES (
-                @RunID,
-                @SourceID,
-                @ExtractDate,
-                'Open'
-            );
+            --------------------------------------------------
+            -- Find existing OpportunityGroup
+            --------------------------------------------------
 
-            SET @GroupID = CONVERT(INT, SCOPE_IDENTITY());
+            SELECT TOP (1)
+                @GroupID = GroupID
+            FROM dbo.OpportunityGroups WITH (UPDLOCK, HOLDLOCK)
+            WHERE SourceID = @SourceID
+              AND ExtractDate = @ExtractDate
+            ORDER BY GroupID DESC;
+
+            --------------------------------------------------
+            -- Create OpportunityGroup if missing
+            --------------------------------------------------
+
+            IF @GroupID IS NULL
+            BEGIN
+
+                INSERT INTO dbo.OpportunityGroups (
+                    RunID,
+                    SourceID,
+                    ExtractDate,
+                    GroupStatus
+                )
+                VALUES (
+                    @RunID,
+                    @SourceID,
+                    @ExtractDate,
+                    'Open'
+                );
+
+                SET @GroupID = CONVERT(INT, SCOPE_IDENTITY());
+
+            END;
+
+            --------------------------------------------------
+            -- Insert missing OpportunityGroupItems
+            --------------------------------------------------
+
+            INSERT INTO dbo.OpportunityGroupItems (
+                GroupID,
+                OpportunityID,
+                ReasonForInclusion
+            )
+            SELECT
+                @GroupID,
+                p.OpportunityID,
+                'Backfill'
+            FROM #PendingOpportunities p
+            WHERE p.SourceID = @SourceID
+              AND p.ExtractDate = @ExtractDate
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.OpportunityGroupItems gi
+                  WHERE gi.GroupID = @GroupID
+                    AND gi.OpportunityID = p.OpportunityID
+              );
+
+            SET @InsertedCount = @@ROWCOUNT;
+
+            IF @InsertedCount = 0
+                SET @ResultStatus = 'No New Items';
+
+        END
+        ELSE
+        BEGIN
+
+            --------------------------------------------------
+            -- Existing unsuccessful run:
+            -- Skip without changing its data
+            --------------------------------------------------
+
+            SET @ResultStatus = 'Skipped Existing Run';
 
         END;
-
-        --------------------------------------------------
-        -- 8. Insert OpportunityGroupItems
-        --------------------------------------------------
-
-        INSERT INTO dbo.OpportunityGroupItems (
-            GroupID,
-            OpportunityID,
-            ReasonForInclusion
-        )
-        SELECT
-            @GroupID,
-            p.OpportunityID,
-            'Backfill'
-        FROM #PendingOpportunities p
-        WHERE p.SourceID = @SourceID
-          AND p.ExtractDate = @ExtractDate
-          AND NOT EXISTS (
-              SELECT 1
-              FROM dbo.OpportunityGroupItems gi
-              WHERE gi.GroupID = @GroupID
-                AND gi.OpportunityID = p.OpportunityID
-          );
-
-        SET @InsertedCount = @@ROWCOUNT;
 
         --------------------------------------------------
         -- 9. Record processing result
@@ -211,14 +249,16 @@ BEGIN TRY
             ExtractDate,
             RunID,
             GroupID,
-            InsertedCount
+            InsertedCount,
+            ResultStatus
         )
         VALUES (
             @SourceID,
             @ExtractDate,
             @RunID,
             @GroupID,
-            @InsertedCount
+            @InsertedCount,
+            @ResultStatus
         );
 
         --------------------------------------------------
@@ -248,7 +288,8 @@ BEGIN TRY
         r.ExtractDate,
         r.RunID,
         r.GroupID,
-        r.InsertedCount
+        r.InsertedCount,
+        r.ResultStatus
     FROM @Results r
     INNER JOIN dbo.Sources s
         ON s.SourceID = r.SourceID
@@ -271,6 +312,10 @@ BEGIN CATCH
     THROW;
 
 END CATCH;
+
+--------------------------------------------------
+-- 11. Cleanup
+--------------------------------------------------
 
 DROP TABLE #PendingGroups;
 DROP TABLE #PendingOpportunities;
