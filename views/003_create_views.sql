@@ -267,8 +267,7 @@ OpportunityTotals AS (
 
         COUNT_BIG(
             CASE
-                WHEN o.PursuitStatus = 'Pursued'
-                 AND o.Deadline >= b.StartUTC
+                WHEN o.Deadline >= b.StartUTC
                  AND o.Deadline < b.End7UTC
                 THEN 1
             END
@@ -521,6 +520,121 @@ CROSS JOIN GroupTotals AS g
 CROSS JOIN ExtractionTotals AS e;
 GO
 
+CREATE OR ALTER VIEW dbo.vwTodayExtractionFailures
+AS
+WITH TodayET AS (
+    SELECT
+        CAST(
+            SYSUTCDATETIME()
+                AT TIME ZONE 'UTC'
+                AT TIME ZONE 'Eastern Standard Time'
+            AS DATE
+        ) AS TodayDate
+)
+SELECT
+    r.RunID,
+    r.SourceID,
+    s.SourceName,
+    s.SourceURL,
+
+    r.ExtractDate,
+    r.StartedAt,
+    r.CompletedAt,
+
+    r.RunStatus,
+    r.RecordsExtracted,
+    r.NewRecords,
+    r.UpdatedRecords,
+    r.ErrorMessage
+
+FROM dbo.ExtractionRuns AS r
+
+INNER JOIN dbo.Sources AS s
+    ON r.SourceID = s.SourceID
+
+CROSS JOIN TodayET AS t
+
+WHERE r.ExtractDate = t.TodayDate
+  AND r.RunStatus IN ('Failed', 'Partial');
+GO
+
+CREATE OR ALTER VIEW dbo.vwUpcomingDeadlines
+AS
+WITH TodayET AS (
+    SELECT
+        CAST(
+            SYSUTCDATETIME()
+                AT TIME ZONE 'UTC'
+                AT TIME ZONE 'Eastern Standard Time'
+            AS DATE
+        ) AS TodayDate
+),
+DateBounds AS (
+    SELECT
+        TodayDate,
+
+        CAST(
+            CAST(TodayDate AS DATETIME2(3))
+                AT TIME ZONE 'Eastern Standard Time'
+                AT TIME ZONE 'UTC'
+            AS DATETIME2(3)
+        ) AS StartUTC,
+
+        CAST(
+            CAST(
+                DATEADD(DAY, 7, TodayDate)
+                AS DATETIME2(3)
+            )
+                AT TIME ZONE 'Eastern Standard Time'
+                AT TIME ZONE 'UTC'
+            AS DATETIME2(3)
+        ) AS End7UTC
+
+    FROM TodayET
+)
+SELECT
+    o.OpportunityID,
+    o.SourceRowID,
+
+    o.SourceID,
+    s.SourceName,
+
+    o.Agency,
+    o.SolicitationID,
+    o.Title,
+    o.Category,
+    o.RFxType,
+
+    o.PublishedDate,
+    o.Deadline,
+
+    DATEDIFF(
+        DAY,
+        b.TodayDate,
+        CAST(
+            o.Deadline
+                AT TIME ZONE 'UTC'
+                AT TIME ZONE 'Eastern Standard Time'
+            AS DATE
+        )
+    ) AS DueInDays,
+
+    o.ReviewStatus,
+    o.AnalysisStatus,
+
+    o.OpportunityURL,
+    o.ModifiedAt
+
+FROM dbo.Opportunities AS o
+
+INNER JOIN dbo.Sources AS s
+    ON o.SourceID = s.SourceID
+
+CROSS JOIN DateBounds AS b
+
+WHERE o.Deadline >= b.StartUTC
+  AND o.Deadline < b.End7UTC;
+GO
 
 -- Source Register
 SELECT TOP (20) *
@@ -535,3 +649,11 @@ ORDER BY OpportunityID DESC;
 -- Home Dashboard
 SELECT *
 FROM dbo.vwDashboardSummary;
+
+SELECT *
+FROM dbo.vwTodayExtractionFailures
+ORDER BY ExtractDate DESC, RunID DESC;
+
+SELECT *
+FROM dbo.vwUpcomingDeadlines
+ORDER BY Deadline ASC, OpportunityID ASC;
