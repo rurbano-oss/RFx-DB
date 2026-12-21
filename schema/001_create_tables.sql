@@ -250,14 +250,14 @@ CREATE TABLE dbo.OpportunityReviews (
     CONSTRAINT CK_OpportunityReviews_ReviewDecision
         CHECK (ReviewDecision IN (
             'TBD',
-            'Pending',
+            'Open',
             'Analyze',
             'Skip'
         )),
 
     CONSTRAINT CK_OpportunityReviews_PreviousDecision
         CHECK (PreviousReviewDecision IS NULL
-            OR PreviousReviewDecision IN ('TBD', 'Pending', 'Analyze', 'Skip'))
+            OR PreviousReviewDecision IN ('TBD', 'Open', 'Analyze', 'Skip'))
 );
 
 
