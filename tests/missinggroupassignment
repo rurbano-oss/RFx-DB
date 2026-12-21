@@ -1,0 +1,15 @@
+SELECT
+    o.OpportunityID,
+    o.SourceID,
+    s.SourceName,
+    o.SourceRowID,
+    o.FirstSeenAt
+FROM dbo.Opportunities o
+INNER JOIN dbo.Sources s
+    ON o.SourceID = s.SourceID
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM dbo.OpportunityGroupItems gi
+    WHERE gi.OpportunityID = o.OpportunityID
+)
+ORDER BY o.FirstSeenAt DESC;
