@@ -1,0 +1,25 @@
+BEGIN TRANSACTION;
+
+UPDATE dbo.OpportunityGroups
+SET
+    GroupStatus = 'Open',
+    ModifiedBy = NULL,
+    ModifiedAt = NULL
+WHERE GroupStatus <> 'Open'
+   OR ModifiedBy IS NOT NULL
+   OR ModifiedAt IS NOT NULL;
+
+SELECT @@ROWCOUNT AS UpdatedRecords;
+
+-- Verify
+SELECT
+    GroupStatus,
+    COUNT(*) AS TotalGroups,
+    COUNT(ModifiedBy) AS ModifiedByCount,
+    COUNT(ModifiedAt) AS ModifiedAtCount
+FROM dbo.OpportunityGroups
+GROUP BY GroupStatus;
+
+-- Commit only after verification
+-- COMMIT TRANSACTION;
+-- ROLLBACK TRANSACTION;
