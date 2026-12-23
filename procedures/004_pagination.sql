@@ -115,11 +115,7 @@ BEGIN
 
         g.GroupStatus,
         g.ModifiedBy,
-        CAST(
-            g.ModifiedAt AT TIME ZONE 'UTC'
-                        AT TIME ZONE 'Eastern Standard Time'
-            AS DATETIME2(3)
-        ) AS ModifiedAt,
+        g.ModifiedAt,
 
         m.TotalRecords,
 
