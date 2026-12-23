@@ -36,3 +36,54 @@ FROM SP sp
 INNER JOIN SQLData o
     ON sp.MatchURL = o.MatchURL
 ORDER BY sp.SharePointID;
+
+
+SELECT
+    sp.SharePointID,
+    sp.InternalID,
+    sp.SourceName,
+    sp.SPStage,
+    sp.Label AS SPTitle,
+
+    o.OpportunityID,
+    o.SolicitationID,
+    o.Title AS SQLTitle,
+    o.ReviewStatus
+
+FROM dbo.SharePointRFxStaging sp
+
+INNER JOIN dbo.Sources s
+    ON LOWER(LTRIM(RTRIM(sp.SourceName))) =
+       LOWER(LTRIM(RTRIM(s.SourceName)))
+
+INNER JOIN dbo.Opportunities o
+    ON o.SourceID = s.SourceID
+   AND LOWER(LTRIM(RTRIM(sp.InternalID))) =
+       LOWER(LTRIM(RTRIM(o.SolicitationID)))
+
+WHERE NULLIF(LTRIM(RTRIM(sp.InternalID)), '') IS NOT NULL
+  AND UPPER(LTRIM(RTRIM(sp.InternalID))) NOT IN ('N/A', 'NONE', 'NULL')
+
+ORDER BY sp.SharePointID;
+
+
+SELECT
+    sp.SharePointID,
+    sp.InternalID,
+    sp.SourceName,
+    COUNT(*) AS MatchCount
+FROM dbo.SharePointRFxStaging sp
+JOIN dbo.Sources s
+    ON LOWER(LTRIM(RTRIM(sp.SourceName))) =
+       LOWER(LTRIM(RTRIM(s.SourceName)))
+JOIN dbo.Opportunities o
+    ON o.SourceID = s.SourceID
+   AND LOWER(LTRIM(RTRIM(sp.InternalID))) =
+       LOWER(LTRIM(RTRIM(o.SolicitationID)))
+WHERE NULLIF(LTRIM(RTRIM(sp.InternalID)), '') IS NOT NULL
+  AND UPPER(LTRIM(RTRIM(sp.InternalID))) NOT IN ('N/A', 'NONE', 'NULL')
+GROUP BY
+    sp.SharePointID,
+    sp.InternalID,
+    sp.SourceName
+ORDER BY MatchCount DESC;
