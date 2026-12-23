@@ -2,10 +2,10 @@ BEGIN TRANSACTION;
 
 UPDATE dbo.Opportunities
 SET
-    ReviewStatus = 'TBD',
+    ReviewStatus = 'Open',
     ModifiedAt = SYSUTCDATETIME()
 WHERE ReviewStatus IS NULL
-   OR ReviewStatus <> 'TBD';
+   OR ReviewStatus <> 'Open';
 
 SELECT @@ROWCOUNT AS UpdatedRecords;
 
