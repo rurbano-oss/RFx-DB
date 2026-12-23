@@ -1,0 +1,33 @@
+Hi Ozzy,
+
+We're experiencing persistent SQL timeouts affecting the RFx Opportunity Hub. Power Apps returns TimedOut when calling dbo.usp_GetOpportunityGroupsPaged, and some queries are also taking unusually long in SSMS and Azure Portal.
+
+Could you please perform the following checks and, if appropriate, restart the database?
+
+Open Azure Portal → SQL databases.
+
+Select ibc-sql-dev-db under the IBC-SQL-Dev resource group.
+
+Confirm there are no active critical imports or business UAT transactions.
+
+Navigate to Settings → Maintenance → Restart.
+
+Initiate the database restart if the option is available and you're authorized to proceed.
+
+Once it completes, verify database connectivity using SSMS or Query Editor.
+
+Test dbo.usp_GetOpportunityGroupsPaged to confirm it returns results normally.
+
+Connection details:
+
+Server: ibc-sql-dev.database.windows.net
+
+Database: ibc-sql-dev-db
+
+Resource group: IBC-SQL-Dev
+
+Please do not restart or modify the logical SQL server or resource group. We only need to address the specific database.
+
+If the restart is unavailable or the issue persists, please let us know so we can investigate the slow SQL queries further.
+
+Thanks!
