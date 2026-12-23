@@ -1,0 +1,63 @@
+USE [ibc-sql-dev-db];
+GO
+
+-- 1. Check current database
+SELECT
+    DB_NAME() AS DatabaseName,
+    @@SPID AS CurrentSessionID,
+    @@TRANCOUNT AS CurrentSessionOpenTransactions;
+GO
+
+-- 2. Check running and blocked queries
+SELECT
+    r.session_id AS SessionID,
+    r.status AS Status,
+    r.command AS Command,
+    r.blocking_session_id AS BlockingSessionID,
+    r.wait_type AS WaitType,
+    r.wait_time AS WaitTimeMS,
+    r.total_elapsed_time / 1000.0 AS ElapsedSeconds,
+    r.cpu_time / 1000.0 AS CPUSeconds,
+    r.reads AS Reads,
+    r.writes AS Writes,
+    r.logical_reads AS LogicalReads,
+    s.login_name AS LoginName,
+    s.host_name AS HostName,
+    t.text AS SQLQuery
+FROM sys.dm_exec_requests r
+LEFT JOIN sys.dm_exec_sessions s
+    ON r.session_id = s.session_id
+OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
+WHERE r.database_id = DB_ID()
+  AND r.session_id <> @@SPID
+ORDER BY r.total_elapsed_time DESC;
+GO
+
+-- 3. Check open transactions
+SELECT
+    s.session_id AS SessionID,
+    s.login_name AS LoginName,
+    s.status AS SessionStatus,
+    s.open_transaction_count AS OpenTransactions,
+    s.last_request_start_time AS LastRequestStart,
+    s.last_request_end_time AS LastRequestEnd
+FROM sys.dm_exec_sessions s
+WHERE s.is_user_process = 1
+  AND s.open_transaction_count > 0
+ORDER BY s.open_transaction_count DESC;
+GO
+
+-- 4. Verify stored procedures exist
+SELECT
+    SCHEMA_NAME(p.schema_id) AS SchemaName,
+    p.name AS ProcedureName,
+    p.create_date AS CreatedAt,
+    p.modify_date AS ModifiedAt
+FROM sys.procedures p
+WHERE p.name IN (
+    'usp_GetOpportunityGroupsPaged',
+    'usp_GetOpportunityCatalogPaged',
+    'usp_SaveOpportunityReview'
+)
+ORDER BY p.name;
+GO
