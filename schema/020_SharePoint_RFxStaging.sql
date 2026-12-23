@@ -1,5 +1,6 @@
 CREATE TABLE dbo.SharePointRFxStaging (
     SharePointID INT NOT NULL PRIMARY KEY,
+    SourceName NVARCHAR(500) NULL,
     Label NVARCHAR(500) NULL,
     InternalID NVARCHAR(200) NULL,
     SPStatus NVARCHAR(100) NULL,
