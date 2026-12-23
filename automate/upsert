@@ -1,0 +1,9 @@
+SQL parameter	Power Automate expression
+InternalID	item()?['field_30']
+Label	item()?['Title']
+RFPURL	item()?['RFPWebsiteURL']
+SharePointID	item()?['ID']
+SourceName	item()?['SourceofRFP']?['Value']
+SPModifiedAt	item()?['Modified']
+SPStage	item()?['field_4']?['Value']
+SPStatus	item()?['field_3']?['Value']
