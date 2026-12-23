@@ -47,7 +47,11 @@ BEGIN
             g.ReviewProgress,
             g.GroupStatus,
             g.ModifiedBy,
-            g.ModifiedAt
+            CAST(
+                g.ModifiedAt AT TIME ZONE 'UTC'
+                            AT TIME ZONE 'Eastern Standard Time'
+                AS DATETIME2(3)
+            ) AS ModifiedAt
 
         FROM dbo.vwOpportunityGroups AS g
 
@@ -111,7 +115,11 @@ BEGIN
 
         g.GroupStatus,
         g.ModifiedBy,
-        g.ModifiedAt,
+        CAST(
+            g.ModifiedAt AT TIME ZONE 'UTC'
+                        AT TIME ZONE 'Eastern Standard Time'
+            AS DATETIME2(3)
+        ) AS ModifiedAt,
 
         m.TotalRecords,
 
