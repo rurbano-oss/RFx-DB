@@ -1,0 +1,30 @@
+USE [ibc-sql-dev-db];
+GO
+
+-- Step 1: Identify the current session
+SELECT
+    @@SPID AS SessionID,
+    DB_NAME() AS DatabaseName,
+    @@TRANCOUNT AS OpenTransactions,
+    XACT_STATE() AS TransactionState;
+
+-- Step 2: Roll back ONLY if this is Session 99
+IF @@SPID = 99 AND @@TRANCOUNT > 0
+BEGIN
+    PRINT 'Session 99 confirmed. Rolling back open transactions.';
+
+    ROLLBACK TRANSACTION;
+
+    PRINT 'Rollback completed.';
+END
+ELSE
+BEGIN
+    PRINT 'Rollback skipped: Session ID is not 99 or no open transactions exist.';
+END;
+
+-- Step 3: Verify transaction cleanup
+SELECT
+    @@SPID AS SessionID,
+    @@TRANCOUNT AS RemainingTransactions,
+    XACT_STATE() AS TransactionState;
+GO
