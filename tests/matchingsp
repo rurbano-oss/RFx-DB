@@ -1,0 +1,57 @@
+WITH Matches AS (
+    SELECT
+        sp.SharePointID,
+        sp.InternalID,
+        sp.SourceName,
+        sp.SPStage,
+        o.OpportunityID,
+        o.SolicitationID,
+        o.ReviewStatus
+    FROM dbo.SharePointRFxStaging sp
+    INNER JOIN dbo.Sources s
+        ON LOWER(LTRIM(RTRIM(sp.SourceName))) =
+           LOWER(LTRIM(RTRIM(s.SourceName)))
+    INNER JOIN dbo.Opportunities o
+        ON o.SourceID = s.SourceID
+       AND LOWER(LTRIM(RTRIM(sp.InternalID))) =
+           LOWER(LTRIM(RTRIM(o.SolicitationID)))
+    WHERE NULLIF(LTRIM(RTRIM(sp.InternalID)), '') IS NOT NULL
+      AND UPPER(LTRIM(RTRIM(sp.InternalID))) NOT IN (
+          'N/A', 'NONE', 'NULL'
+      )
+      AND sp.SPStage IN (
+          'Not Moving Forward',
+          'Withdrawn',
+          'Canceled'
+      )
+)
+SELECT
+    COUNT(*) AS TotalMatches,
+    COUNT(DISTINCT SharePointID) AS MatchedSharePointRecords,
+    COUNT(DISTINCT OpportunityID) AS MatchedSQLOpportunities
+FROM Matches;
+
+
+SELECT
+    sp.SharePointID,
+    sp.InternalID,
+    sp.SourceName,
+    COUNT(DISTINCT o.OpportunityID) AS MatchCount
+FROM dbo.SharePointRFxStaging sp
+INNER JOIN dbo.Sources s
+    ON LOWER(LTRIM(RTRIM(sp.SourceName))) =
+       LOWER(LTRIM(RTRIM(s.SourceName)))
+INNER JOIN dbo.Opportunities o
+    ON o.SourceID = s.SourceID
+   AND LOWER(LTRIM(RTRIM(sp.InternalID))) =
+       LOWER(LTRIM(RTRIM(o.SolicitationID)))
+WHERE NULLIF(LTRIM(RTRIM(sp.InternalID)), '') IS NOT NULL
+  AND UPPER(LTRIM(RTRIM(sp.InternalID))) NOT IN (
+      'N/A', 'NONE', 'NULL'
+  )
+GROUP BY
+    sp.SharePointID,
+    sp.InternalID,
+    sp.SourceName
+HAVING COUNT(DISTINCT o.OpportunityID) > 1
+ORDER BY MatchCount DESC;
