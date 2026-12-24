@@ -22,3 +22,179 @@ WHERE t.parent_id IN (
     OBJECT_ID('dbo.OpportunityGroupItems'),
     OBJECT_ID('dbo.OpportunityGroups')
 );
+
+-- December 23 insert script
+
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF @@TRANCOUNT <> 0
+    THROW 51000, 'Resolve existing transactions first.', 1;
+
+DECLARE @ExtractDate DATE = '2026-12-23';
+
+DECLARE @Expected TABLE (
+    GroupID BIGINT,
+    SourceID INT,
+    SourceRowID NVARCHAR(100),
+    PRIMARY KEY (GroupID, SourceID, SourceRowID)
+);
+
+INSERT INTO @Expected VALUES
+    -- CROL
+    (704, 145, '9119'),
+    (704, 145, '9120'),
+
+    -- PASSPort
+    (707, 174, '7481'),
+
+    -- Port Authority
+    (708, 175, '7964'),
+    (708, 175, '8986'),
+    (708, 175, '8990'),
+
+    -- SAM.gov
+    (709, 177, '8379'),
+    (709, 177, '9003'),
+
+    -- Fund for Public Health NYC
+    (740, 151, '9077'),
+
+    -- NJSTART
+    (741, 161, '8538'),
+
+    -- NYC DOT
+    (742, 163, '7485'),
+    (742, 163, '7486');
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    -- 1. Validate group and extraction run
+    IF EXISTS (
+        SELECT 1
+        FROM @Expected e
+        LEFT JOIN dbo.OpportunityGroups g
+            ON g.GroupID = e.GroupID
+           AND g.SourceID = e.SourceID
+           AND g.ExtractDate = @ExtractDate
+        LEFT JOIN dbo.ExtractionRuns r
+            ON r.RunID = g.RunID
+           AND r.SourceID = e.SourceID
+           AND r.ExtractDate = @ExtractDate
+           AND r.RunStatus = 'Success'
+        WHERE g.GroupID IS NULL
+           OR r.RunID IS NULL
+    )
+        THROW 51001, 'Invalid group or extraction run.', 1;
+
+    -- 2. Validate each opportunity exists exactly once
+    IF EXISTS (
+        SELECT 1
+        FROM @Expected e
+        LEFT JOIN dbo.Opportunities o
+            ON o.SourceID = e.SourceID
+           AND CONVERT(NVARCHAR(100), o.SourceRowID)
+               = e.SourceRowID
+        GROUP BY
+            e.GroupID,
+            e.SourceID,
+            e.SourceRowID
+        HAVING COUNT(o.OpportunityID) <> 1
+    )
+        THROW 51002, 'Missing or duplicate opportunity.', 1;
+
+    -- 3. Insert only missing group relationships
+    INSERT INTO dbo.OpportunityGroupItems (
+        GroupID,
+        OpportunityID,
+        ReasonForInclusion,
+        LinkedAt
+    )
+    SELECT
+        e.GroupID,
+        o.OpportunityID,
+        'Backfill',
+        SYSUTCDATETIME()
+    FROM @Expected e
+    INNER JOIN dbo.Opportunities o
+        ON o.SourceID = e.SourceID
+       AND CONVERT(NVARCHAR(100), o.SourceRowID)
+           = e.SourceRowID
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems gi
+             WITH (UPDLOCK, HOLDLOCK)
+        WHERE gi.GroupID = e.GroupID
+          AND gi.OpportunityID = o.OpportunityID
+    );
+
+    DECLARE @Inserted INT = @@ROWCOUNT;
+
+    -- 4. Verify every December 23 group count
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroups g
+        INNER JOIN dbo.ExtractionRuns r
+            ON r.RunID = g.RunID
+        LEFT JOIN dbo.OpportunityGroupItems gi
+            ON gi.GroupID = g.GroupID
+        WHERE g.ExtractDate = @ExtractDate
+        GROUP BY
+            g.GroupID,
+            r.RecordsExtracted
+        HAVING COUNT(gi.OpportunityID) <>
+               r.RecordsExtracted
+    )
+        THROW 51003, 'Group counts do not match.', 1;
+
+    -- 5. Verify overall totals
+    DECLARE @TotalGroups INT;
+    DECLARE @TotalLinked INT;
+
+    SELECT @TotalGroups = COUNT(*)
+    FROM dbo.OpportunityGroups
+    WHERE ExtractDate = @ExtractDate;
+
+    SELECT @TotalLinked = COUNT(*)
+    FROM dbo.OpportunityGroupItems gi
+    INNER JOIN dbo.OpportunityGroups g
+        ON g.GroupID = gi.GroupID
+    WHERE g.ExtractDate = @ExtractDate;
+
+    IF @TotalGroups <> 10 OR @TotalLinked <> 37
+        THROW 51004, 'Expected 10 groups and 37 links.', 1;
+
+    COMMIT TRANSACTION;
+
+    SELECT
+        @Inserted AS RelationshipsCreated,
+        @TotalGroups AS TotalGroups,
+        @TotalLinked AS TotalLinkedOpportunities,
+        'Success' AS Result;
+
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+END CATCH;
+
+
+SELECT
+    g.GroupID,
+    s.SourceName,
+    g.ModifiedAt,
+    COUNT(gi.OpportunityID) AS OpportunityCount
+FROM dbo.OpportunityGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.ExtractDate = '2026-12-23'
+GROUP BY
+    g.GroupID,
+    s.SourceName,
+    g.ModifiedAt
+ORDER BY g.GroupID;
