@@ -292,3 +292,46 @@ WHERE o.SourceID = 170
         AND gi.OpportunityID = o.OpportunityID
   )
 ORDER BY o.SourceRowID DESC;
+
+-- Step 1 — Insert the missing relationships
+
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    INSERT INTO dbo.OpportunityGroupItems (
+        GroupID,
+        OpportunityID,
+        ReasonForInclusion,
+        LinkedAt
+    )
+    SELECT
+        731,
+        o.OpportunityID,
+        'Extracted',
+        SYSUTCDATETIME()
+    FROM dbo.Opportunities o
+    WHERE o.SourceID = 170
+      AND o.SourceRowID IN (
+          '9146', '9145', '9062', '9042',
+          '9021', '8921', '8649', '8647',
+          '8045', '7064'
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.OpportunityGroupItems gi
+          WHERE gi.GroupID = 731
+            AND gi.OpportunityID = o.OpportunityID
+      );
+
+    SELECT @@ROWCOUNT AS InsertedRecords;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+END CATCH;
