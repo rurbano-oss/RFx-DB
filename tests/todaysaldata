@@ -378,3 +378,74 @@ GROUP BY
     r.RunID,
     r.RecordsExtracted
 ORDER BY s.SourceName;
+
+-- Step 1 — Verify the remaining records
+
+WITH ExtractedRecords AS (
+    SELECT *
+    FROM (VALUES
+        -- CROL
+        (145, '9150'),
+        (145, '9149'),
+        (145, '9148'),
+        (145, '9147'),
+        (145, '9081'),
+        (145, '8950'),
+
+        -- CUNY
+        (146, '8587'),
+
+        -- MTA Construction
+        (155, '8005'),
+
+        -- NYCHA
+        (166, '9155'),
+        (166, '9154'),
+        (166, '9153'),
+        (166, '9093'),
+        (166, '9092'),
+        (166, '7437'),
+
+        -- NYS DOH
+        (168, '7970'),
+
+        -- PASSPort
+        (174, '1468'),
+
+        -- Port Authority
+        (175, '130')
+    ) AS v(SourceID, SourceRowID)
+)
+SELECT
+    e.SourceID,
+    s.SourceName,
+    e.SourceRowID,
+    o.OpportunityID,
+    o.Title,
+    o.ReviewStatus,
+    g.GroupID,
+    CASE
+        WHEN o.OpportunityID IS NULL
+            THEN 'Opportunity Not Found'
+        WHEN gi.OpportunityID IS NOT NULL
+            THEN 'Already Linked'
+        WHEN g.GroupID IS NULL
+            THEN 'Create Group'
+        ELSE 'Missing Link'
+    END AS ActionRequired
+FROM ExtractedRecords e
+JOIN dbo.Sources s
+    ON s.SourceID = e.SourceID
+LEFT JOIN dbo.Opportunities o
+    ON o.SourceID = e.SourceID
+   AND CONVERT(NVARCHAR(100), o.SourceRowID)
+       = e.SourceRowID
+LEFT JOIN dbo.OpportunityGroups g
+    ON g.SourceID = e.SourceID
+   AND g.ExtractDate = '2026-12-24'
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+   AND gi.OpportunityID = o.OpportunityID
+ORDER BY
+    s.SourceName,
+    e.SourceRowID;
