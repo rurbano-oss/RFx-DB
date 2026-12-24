@@ -260,3 +260,13 @@ JOIN dbo.Opportunities o
     ON o.OpportunityID = gi.OpportunityID
 WHERE g.GroupID = 731
 ORDER BY o.OpportunityID;
+-- Next: We need to check SourceRowID = 9164 in Azure SQL.
+SELECT
+    OpportunityID,
+    SourceID,
+    SourceRowID,
+    Title,
+    ReviewStatus
+FROM dbo.Opportunities
+WHERE SourceID = 170
+  AND SourceRowID = '9164';
