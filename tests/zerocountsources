@@ -27,3 +27,62 @@ WHERE g.GroupID IN (704, 740, 741, 742, 707, 708, 709)
         AND gi.OpportunityID = o.OpportunityID
   )
 ORDER BY g.GroupID, o.OpportunityID;
+
+
+
+WITH EmptyGroups AS (
+    SELECT
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        g.RunID
+    FROM dbo.OpportunityGroups g
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems gi
+        WHERE gi.GroupID = g.GroupID
+    )
+)
+
+
+
+-- Find candidates for all empty groups
+SELECT
+    g.GroupID,
+    g.ExtractDate,
+    s.SourceName,
+    g.RunID,
+    r.RecordsExtracted AS ExpectedCount,
+    o.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    CASE
+        WHEN o.OpportunityID IS NULL THEN 'No Candidate Found'
+        ELSE 'Candidate - Verify Extraction'
+    END AS MatchStatus
+FROM EmptyGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+LEFT JOIN dbo.ExtractionRuns r
+    ON r.RunID = g.RunID
+LEFT JOIN dbo.Opportunities o
+    ON o.SourceID = g.SourceID
+   AND (
+       (
+           o.FirstSeenAt >= g.ExtractDate
+           AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate)
+       )
+       OR
+       (
+           o.LastSeenAt >= g.ExtractDate
+           AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate)
+       )
+   )
+ORDER BY
+    g.ExtractDate DESC,
+    s.SourceName,
+    o.OpportunityID;
