@@ -856,3 +856,41 @@ HAVING COUNT(*) > 1
 ORDER BY
     g.ExtractDate DESC,
     s.SourceName;
+
+
+-- Next step — Verify December 24 groups
+    SELECT
+    g.GroupID,
+    g.SourceID,
+    s.SourceName,
+    g.RunID,
+    g.ExtractDate,
+    g.GroupStatus,
+    COUNT(gi.OpportunityID) AS LinkedCount
+FROM dbo.OpportunityGroups g
+LEFT JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.ExtractDate = '2026-12-24'
+GROUP BY
+    g.GroupID,
+    g.SourceID,
+    s.SourceName,
+    g.RunID,
+    g.ExtractDate,
+    g.GroupStatus
+ORDER BY g.GroupID;
+
+
+SELECT
+    g.ExtractDate,
+    COUNT(DISTINCT g.GroupID) AS TotalGroups,
+    COUNT(DISTINCT g.SourceID) AS TotalSources,
+    COUNT(gi.OpportunityID) AS LinkedOpportunities
+FROM dbo.OpportunityGroups g
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.ExtractDate BETWEEN '2026-05-19' AND '2026-12-24'
+GROUP BY g.ExtractDate
+ORDER BY g.ExtractDate DESC;
