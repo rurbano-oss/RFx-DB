@@ -1,0 +1,22 @@
+-- Step 1 — Verify the missing relationships
+
+SELECT
+    g.GroupID,
+    s.SourceName,
+    r.RunID,
+    r.RecordsExtracted,
+    COUNT(gi.OpportunityID) AS LinkedCount
+FROM dbo.OpportunityGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+JOIN dbo.ExtractionRuns r
+    ON r.RunID = g.RunID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.GroupID IN (740, 741, 742)
+GROUP BY
+    g.GroupID,
+    s.SourceName,
+    r.RunID,
+    r.RecordsExtracted
+ORDER BY g.GroupID;
