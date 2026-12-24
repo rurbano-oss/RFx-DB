@@ -617,3 +617,59 @@ BEGIN CATCH
 
     THROW;
 END CATCH;
+
+-- Step 1 — Identify missing historical groups and relationships
+
+WITH LatestRuns AS (
+    SELECT
+        r.RunID,
+        r.SourceID,
+        s.SourceName,
+        r.ExtractDate,
+        r.RecordsExtracted,
+        ROW_NUMBER() OVER (
+            PARTITION BY r.SourceID, r.ExtractDate
+            ORDER BY r.CompletedAt DESC, r.RunID DESC
+        ) AS rn
+    FROM dbo.ExtractionRuns r
+    JOIN dbo.Sources s
+        ON s.SourceID = r.SourceID
+    WHERE r.RunStatus = 'Success'
+),
+GroupCounts AS (
+    SELECT
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        COUNT(gi.OpportunityID) AS LinkedCount
+    FROM dbo.OpportunityGroups g
+    LEFT JOIN dbo.OpportunityGroupItems gi
+        ON gi.GroupID = g.GroupID
+    GROUP BY
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate
+)
+SELECT
+    r.ExtractDate,
+    r.SourceName,
+    r.RunID,
+    g.GroupID,
+    r.RecordsExtracted AS ExpectedCount,
+    ISNULL(g.LinkedCount, 0) AS LinkedCount,
+    r.RecordsExtracted
+        - ISNULL(g.LinkedCount, 0) AS Difference,
+    CASE
+        WHEN g.GroupID IS NULL THEN 'Missing Group'
+        WHEN g.LinkedCount < r.RecordsExtracted
+            THEN 'Missing Relationships'
+        WHEN g.LinkedCount > r.RecordsExtracted
+            THEN 'Count Exceeds Latest Run'
+        ELSE 'Matched Count'
+    END AS ValidationStatus
+FROM LatestRuns r
+LEFT JOIN GroupCounts g
+    ON g.SourceID = r.SourceID
+   AND g.ExtractDate = r.ExtractDate
+WHERE r.rn = 1
+ORDER BY r.ExtractDate DESC, r.SourceName;
