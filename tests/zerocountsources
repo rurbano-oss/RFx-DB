@@ -110,3 +110,60 @@ GROUP BY
     r.RecordsExtracted
 HAVING COUNT(gi.OpportunityID) < r.RecordsExtracted
 ORDER BY g.ExtractDate DESC, s.SourceName;
+
+-- Step 1 — Prepare and validate the 12 relationships
+
+SET NOCOUNT ON;
+
+DECLARE @Expected TABLE (
+    GroupID BIGINT,
+    SourceID INT,
+    SourceRowID NVARCHAR(100),
+    PRIMARY KEY (GroupID, SourceID, SourceRowID)
+);
+
+INSERT INTO @Expected VALUES
+    (704, 145, '9120'),
+    (704, 145, '9119'),
+    (707, 174, '7481'),
+    (708, 175, '7964'),
+    (708, 175, '8990'),
+    (708, 175, '8986'),
+    (709, 177, '8379'),
+    (709, 177, '9003'),
+    (740, 151, '9077'),
+    (741, 161, '8538'),
+    (742, 163, '7485'),
+    (742, 163, '7486');
+
+SELECT
+    e.GroupID,
+    s.SourceName,
+    e.SourceRowID,
+    o.OpportunityID,
+    o.ReviewStatus,
+    g.ExtractDate,
+    CASE
+        WHEN g.GroupID IS NULL
+            THEN 'INVALID GROUP'
+        WHEN o.OpportunityID IS NULL
+            THEN 'OPPORTUNITY NOT FOUND'
+        WHEN gi.OpportunityID IS NOT NULL
+            THEN 'ALREADY LINKED'
+        ELSE 'READY FOR VERIFICATION'
+    END AS ValidationStatus
+FROM @Expected e
+LEFT JOIN dbo.OpportunityGroups g
+    ON g.GroupID = e.GroupID
+   AND g.SourceID = e.SourceID
+   AND g.ExtractDate = '2026-12-23'
+LEFT JOIN dbo.Sources s
+    ON s.SourceID = e.SourceID
+LEFT JOIN dbo.Opportunities o
+    ON o.SourceID = e.SourceID
+   AND CONVERT(NVARCHAR(100), o.SourceRowID)
+       = e.SourceRowID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = e.GroupID
+   AND gi.OpportunityID = o.OpportunityID
+ORDER BY e.GroupID, e.SourceRowID;
