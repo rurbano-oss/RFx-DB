@@ -11,3 +11,14 @@ JOIN dbo.Sources s
     ON s.SourceID = g.SourceID
 WHERE g.ExtractDate = '2026-12-23'
 ORDER BY g.GroupID;
+
+-- One final safeguard is to check whether any triggers automatically modify group timestamps:
+SELECT
+    t.name AS TriggerName,
+    OBJECT_NAME(t.parent_id) AS TableName,
+    t.is_disabled
+FROM sys.triggers t
+WHERE t.parent_id IN (
+    OBJECT_ID('dbo.OpportunityGroupItems'),
+    OBJECT_ID('dbo.OpportunityGroups')
+);
