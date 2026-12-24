@@ -86,3 +86,27 @@ ORDER BY
     g.ExtractDate DESC,
     s.SourceName,
     o.OpportunityID;
+
+-- Next step — Check all incomplete groups
+SELECT
+    g.ExtractDate,
+    g.GroupID,
+    s.SourceName,
+    r.RecordsExtracted AS ExpectedCount,
+    COUNT(gi.OpportunityID) AS LinkedCount,
+    r.RecordsExtracted - COUNT(gi.OpportunityID) AS Difference
+FROM dbo.OpportunityGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+JOIN dbo.ExtractionRuns r
+    ON r.RunID = g.RunID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE r.RunStatus = 'Success'
+GROUP BY
+    g.ExtractDate,
+    g.GroupID,
+    s.SourceName,
+    r.RecordsExtracted
+HAVING COUNT(gi.OpportunityID) < r.RecordsExtracted
+ORDER BY g.ExtractDate DESC, s.SourceName;
