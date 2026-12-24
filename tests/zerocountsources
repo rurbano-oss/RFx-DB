@@ -58,3 +58,87 @@ FROM MissingGroups g
 JOIN dbo.Sources s ON s.SourceID = g.SourceID
 LEFT JOIN CandidateCounts c ON c.GroupID = g.GroupID
 ORDER BY g.ExtractDate DESC, s.SourceName;
+
+-- read-only export of historical opportunity candidates
+
+WITH GroupCounts AS (
+    SELECT
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        g.RunID,
+        r.RecordsExtracted,
+        COUNT(gi.OpportunityID) AS LinkedCount
+    FROM dbo.OpportunityGroups g
+    JOIN dbo.ExtractionRuns r
+        ON r.RunID = g.RunID
+    LEFT JOIN dbo.OpportunityGroupItems gi
+        ON gi.GroupID = g.GroupID
+    WHERE r.RunStatus = 'Success'
+    GROUP BY
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        g.RunID,
+        r.RecordsExtracted
+),
+MissingGroups AS (
+    SELECT *
+    FROM GroupCounts
+    WHERE LinkedCount < RecordsExtracted
+),
+Candidates AS (
+    SELECT
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        o.OpportunityID,
+        o.SourceRowID,
+        o.SolicitationID,
+        o.Title,
+        o.ReviewStatus,
+        o.FirstSeenAt,
+        o.LastSeenAt,
+        g.RecordsExtracted,
+        g.LinkedCount,
+        COUNT(*) OVER (
+            PARTITION BY g.GroupID
+        ) AS CandidateCount
+    FROM MissingGroups g
+    JOIN dbo.Opportunities o
+        ON o.SourceID = g.SourceID
+       AND (
+            (o.FirstSeenAt >= g.ExtractDate
+             AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate))
+            OR
+            (o.LastSeenAt >= g.ExtractDate
+             AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate))
+       )
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems gi
+        WHERE gi.GroupID = g.GroupID
+          AND gi.OpportunityID = o.OpportunityID
+    )
+)
+SELECT
+    c.ExtractDate,
+    s.SourceName,
+    c.GroupID,
+    c.OpportunityID,
+    c.SourceRowID,
+    c.SolicitationID,
+    c.Title,
+    c.ReviewStatus,
+    c.FirstSeenAt,
+    c.LastSeenAt,
+    c.RecordsExtracted - c.LinkedCount AS MissingCount
+FROM Candidates c
+JOIN dbo.Sources s
+    ON s.SourceID = c.SourceID
+WHERE c.CandidateCount =
+      c.RecordsExtracted - c.LinkedCount
+ORDER BY
+    c.ExtractDate DESC,
+    s.SourceName,
+    c.OpportunityID;
