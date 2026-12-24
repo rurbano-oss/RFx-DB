@@ -673,3 +673,21 @@ LEFT JOIN GroupCounts g
    AND g.ExtractDate = r.ExtractDate
 WHERE r.rn = 1
 ORDER BY r.ExtractDate DESC, r.SourceName;
+
+-- Next step — Audit extraction runs by date
+
+SELECT
+    r.ExtractDate,
+    s.SourceName,
+    r.RunID,
+    r.RunStatus,
+    r.RecordsExtracted,
+    r.NewRecords,
+    r.UpdatedRecords,
+    r.StartedAt,
+    r.CompletedAt
+FROM dbo.ExtractionRuns r
+JOIN dbo.Sources s
+    ON s.SourceID = r.SourceID
+WHERE r.ExtractDate = '2026-12-23'
+ORDER BY s.SourceName, r.CompletedAt DESC, r.RunID DESC;
