@@ -1,218 +1,130 @@
--- Next step — Check which groups can be safely reconciled
-WITH GroupCounts AS (
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF @@TRANCOUNT <> 0
+    THROW 51000, 'Resolve the existing transaction first.', 1;
+
+DECLARE @GroupID BIGINT = 706;
+DECLARE @RunID BIGINT = 272;
+DECLARE @SourceID INT = 170;
+DECLARE @ExtractDate DATE = '2026-12-23';
+
+DECLARE @Expected TABLE (
+    SourceRowID NVARCHAR(100) PRIMARY KEY
+);
+
+INSERT INTO @Expected (SourceRowID)
+VALUES
+    ('9129'),
+    ('9128'),
+    ('9127'),
+    ('9126'),
+    ('9125'),
+    ('9124'),
+    ('9123'),
+    ('8926'),
+    ('8701'),
+    ('8690'),
+    ('8641'),
+    ('7132');
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    -- Validate group and extraction run
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroups g
+        JOIN dbo.ExtractionRuns r
+            ON r.RunID = g.RunID
+        WHERE g.GroupID = @GroupID
+          AND g.SourceID = @SourceID
+          AND g.ExtractDate = @ExtractDate
+          AND r.RunID = @RunID
+          AND r.RunStatus = 'Success'
+    )
+        THROW 51001, 'Group or extraction run mismatch.', 1;
+
+    -- Validate all 12 master opportunities exist uniquely
+    IF EXISTS (
+        SELECT 1
+        FROM @Expected e
+        LEFT JOIN dbo.Opportunities o
+            ON o.SourceID = @SourceID
+           AND CONVERT(NVARCHAR(100), o.SourceRowID)
+               = e.SourceRowID
+        GROUP BY e.SourceRowID
+        HAVING COUNT(o.OpportunityID) <> 1
+    )
+        THROW 51002, 'Missing or duplicate master opportunity.', 1;
+
+    -- Insert missing relationships only
+    INSERT INTO dbo.OpportunityGroupItems (
+        GroupID,
+        OpportunityID,
+        ReasonForInclusion,
+        LinkedAt
+    )
     SELECT
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        r.RecordsExtracted,
-        COUNT(gi.OpportunityID) AS LinkedCount
-    FROM dbo.OpportunityGroups g
-    JOIN dbo.ExtractionRuns r
-        ON r.RunID = g.RunID
-    LEFT JOIN dbo.OpportunityGroupItems gi
-        ON gi.GroupID = g.GroupID
-    WHERE r.RunStatus = 'Success'
-    GROUP BY
-        g.GroupID, g.SourceID, g.ExtractDate,
-        r.RecordsExtracted
-),
-MissingGroups AS (
-    SELECT *
-    FROM GroupCounts
-    WHERE LinkedCount < RecordsExtracted
-),
-CandidateCounts AS (
-    SELECT
-        g.GroupID,
-        COUNT(DISTINCT o.OpportunityID) AS CandidateCount
-    FROM MissingGroups g
+        @GroupID,
+        o.OpportunityID,
+        'Extracted',
+        SYSUTCDATETIME()
+    FROM @Expected e
     JOIN dbo.Opportunities o
-        ON o.SourceID = g.SourceID
-       AND (
-            CAST(o.FirstSeenAt AS DATE) = g.ExtractDate
-            OR CAST(o.LastSeenAt AS DATE) = g.ExtractDate
-       )
+        ON o.SourceID = @SourceID
+       AND CONVERT(NVARCHAR(100), o.SourceRowID)
+           = e.SourceRowID
     WHERE NOT EXISTS (
         SELECT 1
-        FROM dbo.OpportunityGroupItems gi
-        WHERE gi.GroupID = g.GroupID
+        FROM dbo.OpportunityGroupItems gi WITH (UPDLOCK, HOLDLOCK)
+        WHERE gi.GroupID = @GroupID
           AND gi.OpportunityID = o.OpportunityID
-    )
-    GROUP BY g.GroupID
-)
+    );
+
+    DECLARE @Inserted INT = @@ROWCOUNT;
+
+    DECLARE @FinalCount INT;
+
+    SELECT @FinalCount = COUNT(*)
+    FROM dbo.OpportunityGroupItems
+    WHERE GroupID = @GroupID;
+
+    IF @FinalCount <> 12
+        THROW 51003, 'Expected 12 NYSCR relationships.', 1;
+
+    COMMIT TRANSACTION;
+
+    SELECT
+        @Inserted AS RelationshipsCreated,
+        @FinalCount AS FinalLinkedCount,
+        'Success' AS Result;
+
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+END CATCH;
+
 SELECT
-    g.ExtractDate,
     s.SourceName,
     g.GroupID,
-    g.RecordsExtracted AS ExpectedCount,
-    g.LinkedCount,
-    g.RecordsExtracted - g.LinkedCount AS MissingCount,
-    ISNULL(c.CandidateCount, 0) AS CandidateCount,
-    CASE
-        WHEN ISNULL(c.CandidateCount, 0) =
-             g.RecordsExtracted - g.LinkedCount
-        THEN 'Count Matches - Verify IDs'
-        ELSE 'Needs Investigation'
-    END AS ValidationStatus
-FROM MissingGroups g
-JOIN dbo.Sources s ON s.SourceID = g.SourceID
-LEFT JOIN CandidateCounts c ON c.GroupID = g.GroupID
-ORDER BY g.ExtractDate DESC, s.SourceName;
-
--- read-only export of historical opportunity candidates
-
-WITH GroupCounts AS (
-    SELECT
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        g.RunID,
-        r.RecordsExtracted,
-        COUNT(gi.OpportunityID) AS LinkedCount
-    FROM dbo.OpportunityGroups g
-    JOIN dbo.ExtractionRuns r
-        ON r.RunID = g.RunID
-    LEFT JOIN dbo.OpportunityGroupItems gi
-        ON gi.GroupID = g.GroupID
-    WHERE r.RunStatus = 'Success'
-    GROUP BY
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        g.RunID,
-        r.RecordsExtracted
-),
-MissingGroups AS (
-    SELECT *
-    FROM GroupCounts
-    WHERE LinkedCount < RecordsExtracted
-),
-Candidates AS (
-    SELECT
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        o.OpportunityID,
-        o.SourceRowID,
-        o.SolicitationID,
-        o.Title,
-        o.ReviewStatus,
-        o.FirstSeenAt,
-        o.LastSeenAt,
-        g.RecordsExtracted,
-        g.LinkedCount,
-        COUNT(*) OVER (
-            PARTITION BY g.GroupID
-        ) AS CandidateCount
-    FROM MissingGroups g
-    JOIN dbo.Opportunities o
-        ON o.SourceID = g.SourceID
-       AND (
-            (o.FirstSeenAt >= g.ExtractDate
-             AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate))
-            OR
-            (o.LastSeenAt >= g.ExtractDate
-             AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate))
-       )
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM dbo.OpportunityGroupItems gi
-        WHERE gi.GroupID = g.GroupID
-          AND gi.OpportunityID = o.OpportunityID
-    )
-)
-SELECT
-    c.ExtractDate,
-    s.SourceName,
-    c.GroupID,
-    c.OpportunityID,
-    c.SourceRowID,
-    c.SolicitationID,
-    c.Title,
-    c.ReviewStatus,
-    c.FirstSeenAt,
-    c.LastSeenAt,
-    c.RecordsExtracted - c.LinkedCount AS MissingCount
-FROM Candidates c
+    r.RecordsExtracted AS ExpectedCount,
+    COUNT(gi.OpportunityID) AS LinkedCount,
+    r.RecordsExtracted - COUNT(gi.OpportunityID)
+        AS Difference
+FROM dbo.OpportunityGroups g
 JOIN dbo.Sources s
-    ON s.SourceID = c.SourceID
-WHERE c.CandidateCount =
-      c.RecordsExtracted - c.LinkedCount
-ORDER BY
-    c.ExtractDate DESC,
+    ON s.SourceID = g.SourceID
+JOIN dbo.ExtractionRuns r
+    ON r.RunID = g.RunID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.ExtractDate = '2026-12-23'
+GROUP BY
     s.SourceName,
-    c.OpportunityID;
-
--- Step 1 — Find existing relationships across all groups
-
-WITH MissingGroups AS (
-    SELECT
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        r.RecordsExtracted,
-        COUNT(gi.OpportunityID) AS LinkedCount
-    FROM dbo.OpportunityGroups g
-    JOIN dbo.ExtractionRuns r
-        ON r.RunID = g.RunID
-    LEFT JOIN dbo.OpportunityGroupItems gi
-        ON gi.GroupID = g.GroupID
-    WHERE r.RunStatus = 'Success'
-    GROUP BY
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
-        r.RecordsExtracted
-    HAVING COUNT(gi.OpportunityID) < r.RecordsExtracted
-),
-Candidates AS (
-    SELECT
-        g.GroupID AS MissingGroupID,
-        g.SourceID,
-        g.ExtractDate AS MissingExtractDate,
-        o.OpportunityID,
-        o.SourceRowID,
-        o.Title,
-        o.FirstSeenAt,
-        o.LastSeenAt
-    FROM MissingGroups g
-    JOIN dbo.Opportunities o
-        ON o.SourceID = g.SourceID
-       AND (
-           CAST(o.FirstSeenAt AS DATE) = g.ExtractDate
-           OR CAST(o.LastSeenAt AS DATE) = g.ExtractDate
-       )
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM dbo.OpportunityGroupItems existing
-        WHERE existing.GroupID = g.GroupID
-          AND existing.OpportunityID = o.OpportunityID
-    )
-)
-SELECT
-    c.MissingExtractDate,
-    c.MissingGroupID,
-    c.OpportunityID,
-    c.SourceRowID,
-    c.Title,
-
-    existingGroup.GroupID AS ExistingGroupID,
-    existingGroup.ExtractDate AS ExistingExtractDate,
-    existingLink.ReasonForInclusion,
-
-    c.FirstSeenAt,
-    c.LastSeenAt
-
-FROM Candidates c
-
-LEFT JOIN dbo.OpportunityGroupItems existingLink
-    ON existingLink.OpportunityID = c.OpportunityID
-
-LEFT JOIN dbo.OpportunityGroups existingGroup
-    ON existingGroup.GroupID = existingLink.GroupID
-
-ORDER BY
-    c.MissingExtractDate DESC,
-    c.MissingGroupID,
-    c.OpportunityID,
-    existingGroup.ExtractDate;
+    g.GroupID,
+    r.RecordsExtracted
+ORDER BY s.SourceName;
