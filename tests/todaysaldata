@@ -189,3 +189,37 @@ WHERE OpportunityID IN (
     7070, 7094, 7193, 7281
 )
 ORDER BY OpportunityID;
+
+/*
+
+SourceRowID	Mohan's classification
+9164	NEW
+9145	NEW
+9042	UPDATE
+9021	UPDATE
+8921	UPDATE
+8649	UPDATE
+8647	UPDATE
+8045	UPDATE
+7970	UPDATE
+7064	NEW
+Our earlier query selected 9062, but Mohan's list contains 7970 instead.
+
+Therefore, we should exclude 9062 from the proposed December 24 group membership and investigate 7970.
+Step 1 — Check the two records
+
+*/
+
+SELECT
+    o.OpportunityID,
+    o.SourceID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt
+FROM dbo.Opportunities o
+WHERE o.SourceID = 170
+  AND o.SourceRowID IN ('7970', '9062')
+ORDER BY o.SourceRowID;
