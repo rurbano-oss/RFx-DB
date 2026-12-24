@@ -270,3 +270,25 @@ SELECT
 FROM dbo.Opportunities
 WHERE SourceID = 170
   AND SourceRowID = '9164';
+
+-- Next step — Add missing group memberships
+
+  SELECT
+    o.OpportunityID,
+    o.SourceRowID,
+    o.Title,
+    o.ReviewStatus
+FROM dbo.Opportunities o
+WHERE o.SourceID = 170
+  AND o.SourceRowID IN (
+      '9146', '9145', '9062', '9042',
+      '9021', '8921', '8649', '8647',
+      '8045', '7064'
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM dbo.OpportunityGroupItems gi
+      WHERE gi.GroupID = 731
+        AND gi.OpportunityID = o.OpportunityID
+  )
+ORDER BY o.SourceRowID DESC;
