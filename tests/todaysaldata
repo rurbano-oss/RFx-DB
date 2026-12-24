@@ -241,3 +241,22 @@ WHERE o.SourceID = 170
       '8647', '8045', '7064'
   )
 ORDER BY o.SourceRowID DESC;
+
+-- Next step — Check the two already linked opportunities
+
+SELECT
+    g.GroupID,
+    o.OpportunityID,
+    o.SourceID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    gi.ReasonForInclusion
+FROM dbo.OpportunityGroups g
+JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+JOIN dbo.Opportunities o
+    ON o.OpportunityID = gi.OpportunityID
+WHERE g.GroupID = 731
+ORDER BY o.OpportunityID;
