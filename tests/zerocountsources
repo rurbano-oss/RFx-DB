@@ -142,3 +142,77 @@ ORDER BY
     c.ExtractDate DESC,
     s.SourceName,
     c.OpportunityID;
+
+-- Step 1 — Find existing relationships across all groups
+
+WITH MissingGroups AS (
+    SELECT
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        r.RecordsExtracted,
+        COUNT(gi.OpportunityID) AS LinkedCount
+    FROM dbo.OpportunityGroups g
+    JOIN dbo.ExtractionRuns r
+        ON r.RunID = g.RunID
+    LEFT JOIN dbo.OpportunityGroupItems gi
+        ON gi.GroupID = g.GroupID
+    WHERE r.RunStatus = 'Success'
+    GROUP BY
+        g.GroupID,
+        g.SourceID,
+        g.ExtractDate,
+        r.RecordsExtracted
+    HAVING COUNT(gi.OpportunityID) < r.RecordsExtracted
+),
+Candidates AS (
+    SELECT
+        g.GroupID AS MissingGroupID,
+        g.SourceID,
+        g.ExtractDate AS MissingExtractDate,
+        o.OpportunityID,
+        o.SourceRowID,
+        o.Title,
+        o.FirstSeenAt,
+        o.LastSeenAt
+    FROM MissingGroups g
+    JOIN dbo.Opportunities o
+        ON o.SourceID = g.SourceID
+       AND (
+           CAST(o.FirstSeenAt AS DATE) = g.ExtractDate
+           OR CAST(o.LastSeenAt AS DATE) = g.ExtractDate
+       )
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems existing
+        WHERE existing.GroupID = g.GroupID
+          AND existing.OpportunityID = o.OpportunityID
+    )
+)
+SELECT
+    c.MissingExtractDate,
+    c.MissingGroupID,
+    c.OpportunityID,
+    c.SourceRowID,
+    c.Title,
+
+    existingGroup.GroupID AS ExistingGroupID,
+    existingGroup.ExtractDate AS ExistingExtractDate,
+    existingLink.ReasonForInclusion,
+
+    c.FirstSeenAt,
+    c.LastSeenAt
+
+FROM Candidates c
+
+LEFT JOIN dbo.OpportunityGroupItems existingLink
+    ON existingLink.OpportunityID = c.OpportunityID
+
+LEFT JOIN dbo.OpportunityGroups existingGroup
+    ON existingGroup.GroupID = existingLink.GroupID
+
+ORDER BY
+    c.MissingExtractDate DESC,
+    c.MissingGroupID,
+    c.OpportunityID,
+    existingGroup.ExtractDate;
