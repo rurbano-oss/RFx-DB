@@ -172,3 +172,20 @@ MissingCandidates AS (
 SELECT *
 FROM MissingCandidates
 ORDER BY SourceName, OpportunityID;
+
+-- verify the 8 NYSCR opportunities against Mohan's December 24 extraction data before updating the groups.
+
+SELECT
+    OpportunityID,
+    SourceRowID,
+    SolicitationID,
+    Title,
+    FirstSeenAt,
+    LastSeenAt,
+    ReviewStatus
+FROM dbo.Opportunities
+WHERE OpportunityID IN (
+    6635, 6700, 6702, 7064,
+    7070, 7094, 7193, 7281
+)
+ORDER BY OpportunityID;
