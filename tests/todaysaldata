@@ -335,3 +335,19 @@ BEGIN CATCH
 
     THROW;
 END CATCH;
+
+-- Step 2 — Verify the group
+
+SELECT
+    g.GroupID,
+    s.SourceName,
+    COUNT(gi.OpportunityID) AS OpportunityCount
+FROM dbo.OpportunityGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.GroupID = 731
+GROUP BY
+    g.GroupID,
+    s.SourceName;
