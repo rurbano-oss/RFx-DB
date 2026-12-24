@@ -97,3 +97,25 @@ WHERE s.SourceName = 'SAM.gov'
   AND o.LastSeenAt >= '2026-12-24'
   AND o.LastSeenAt < '2026-12-25'
 ORDER BY o.LastSeenAt DESC;
+
+-- Next step — Check existing SAM.gov group membership
+
+SELECT
+    g.GroupID,
+    g.RunID,
+    g.ExtractDate,
+    o.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    gi.ReasonForInclusion
+FROM dbo.OpportunityGroups g
+JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+JOIN dbo.Opportunities o
+    ON o.OpportunityID = gi.OpportunityID
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+WHERE s.SourceName = 'SAM.gov'
+  AND g.ExtractDate = '2026-12-24'
+ORDER BY g.GroupID, o.OpportunityID;
