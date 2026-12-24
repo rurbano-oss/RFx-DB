@@ -1,5 +1,4 @@
--- Next step — Summarize the 92 results
-
+-- Next step — Check which groups can be safely reconciled
 WITH GroupCounts AS (
     SELECT
         g.GroupID,
@@ -14,9 +13,7 @@ WITH GroupCounts AS (
         ON gi.GroupID = g.GroupID
     WHERE r.RunStatus = 'Success'
     GROUP BY
-        g.GroupID,
-        g.SourceID,
-        g.ExtractDate,
+        g.GroupID, g.SourceID, g.ExtractDate,
         r.RecordsExtracted
 ),
 MissingGroups AS (
@@ -24,37 +21,40 @@ MissingGroups AS (
     FROM GroupCounts
     WHERE LinkedCount < RecordsExtracted
 ),
-Candidates AS (
+CandidateCounts AS (
     SELECT
         g.GroupID,
-        g.ExtractDate,
-        o.OpportunityID,
-        CASE
-            WHEN gi.OpportunityID IS NOT NULL
-                THEN 'Already Linked'
-            ELSE 'Needs Verification'
-        END AS MatchStatus
+        COUNT(DISTINCT o.OpportunityID) AS CandidateCount
     FROM MissingGroups g
     JOIN dbo.Opportunities o
         ON o.SourceID = g.SourceID
        AND (
-            (
-                o.FirstSeenAt >= g.ExtractDate
-                AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate)
-            )
-            OR
-            (
-                o.LastSeenAt >= g.ExtractDate
-                AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate)
-            )
+            CAST(o.FirstSeenAt AS DATE) = g.ExtractDate
+            OR CAST(o.LastSeenAt AS DATE) = g.ExtractDate
        )
-    LEFT JOIN dbo.OpportunityGroupItems gi
-        ON gi.GroupID = g.GroupID
-       AND gi.OpportunityID = o.OpportunityID
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroupItems gi
+        WHERE gi.GroupID = g.GroupID
+          AND gi.OpportunityID = o.OpportunityID
+    )
+    GROUP BY g.GroupID
 )
 SELECT
-    MatchStatus,
-    COUNT(*) AS TotalRecords,
-    COUNT(DISTINCT GroupID) AS AffectedGroups
-FROM Candidates
-GROUP BY MatchStatus;
+    g.ExtractDate,
+    s.SourceName,
+    g.GroupID,
+    g.RecordsExtracted AS ExpectedCount,
+    g.LinkedCount,
+    g.RecordsExtracted - g.LinkedCount AS MissingCount,
+    ISNULL(c.CandidateCount, 0) AS CandidateCount,
+    CASE
+        WHEN ISNULL(c.CandidateCount, 0) =
+             g.RecordsExtracted - g.LinkedCount
+        THEN 'Count Matches - Verify IDs'
+        ELSE 'Needs Investigation'
+    END AS ValidationStatus
+FROM MissingGroups g
+JOIN dbo.Sources s ON s.SourceID = g.SourceID
+LEFT JOIN CandidateCounts c ON c.GroupID = g.GroupID
+ORDER BY g.ExtractDate DESC, s.SourceName;
