@@ -834,3 +834,25 @@ LEFT JOIN dbo.OpportunityGroupItems gi
 WHERE g.ExtractDate BETWEEN '2026-05-19' AND '2026-12-24'
 GROUP BY g.ExtractDate
 ORDER BY g.ExtractDate DESC;
+
+-- Next step — Check duplicate groups
+
+SELECT
+    g.ExtractDate,
+    g.SourceID,
+    s.SourceName,
+    COUNT(*) AS GroupCount,
+    COUNT(DISTINCT g.RunID) AS RunCount,
+    MIN(g.GroupID) AS FirstGroupID,
+    MAX(g.GroupID) AS LastGroupID
+FROM dbo.OpportunityGroups g
+JOIN dbo.Sources s
+    ON s.SourceID = g.SourceID
+GROUP BY
+    g.ExtractDate,
+    g.SourceID,
+    s.SourceName
+HAVING COUNT(*) > 1
+ORDER BY
+    g.ExtractDate DESC,
+    s.SourceName;
