@@ -1,130 +1,29 @@
-SET NOCOUNT ON;
-SET XACT_ABORT ON;
-
-IF @@TRANCOUNT <> 0
-    THROW 51000, 'Resolve the existing transaction first.', 1;
-
-DECLARE @GroupID BIGINT = 706;
-DECLARE @RunID BIGINT = 272;
-DECLARE @SourceID INT = 170;
-DECLARE @ExtractDate DATE = '2026-12-23';
-
-DECLARE @Expected TABLE (
-    SourceRowID NVARCHAR(100) PRIMARY KEY
-);
-
-INSERT INTO @Expected (SourceRowID)
-VALUES
-    ('9129'),
-    ('9128'),
-    ('9127'),
-    ('9126'),
-    ('9125'),
-    ('9124'),
-    ('9123'),
-    ('8926'),
-    ('8701'),
-    ('8690'),
-    ('8641'),
-    ('7132');
-
-BEGIN TRY
-    BEGIN TRANSACTION;
-
-    -- Validate group and extraction run
-    IF NOT EXISTS (
-        SELECT 1
-        FROM dbo.OpportunityGroups g
-        JOIN dbo.ExtractionRuns r
-            ON r.RunID = g.RunID
-        WHERE g.GroupID = @GroupID
-          AND g.SourceID = @SourceID
-          AND g.ExtractDate = @ExtractDate
-          AND r.RunID = @RunID
-          AND r.RunStatus = 'Success'
-    )
-        THROW 51001, 'Group or extraction run mismatch.', 1;
-
-    -- Validate all 12 master opportunities exist uniquely
-    IF EXISTS (
-        SELECT 1
-        FROM @Expected e
-        LEFT JOIN dbo.Opportunities o
-            ON o.SourceID = @SourceID
-           AND CONVERT(NVARCHAR(100), o.SourceRowID)
-               = e.SourceRowID
-        GROUP BY e.SourceRowID
-        HAVING COUNT(o.OpportunityID) <> 1
-    )
-        THROW 51002, 'Missing or duplicate master opportunity.', 1;
-
-    -- Insert missing relationships only
-    INSERT INTO dbo.OpportunityGroupItems (
-        GroupID,
-        OpportunityID,
-        ReasonForInclusion,
-        LinkedAt
-    )
-    SELECT
-        @GroupID,
-        o.OpportunityID,
-        'Extracted',
-        SYSUTCDATETIME()
-    FROM @Expected e
-    JOIN dbo.Opportunities o
-        ON o.SourceID = @SourceID
-       AND CONVERT(NVARCHAR(100), o.SourceRowID)
-           = e.SourceRowID
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM dbo.OpportunityGroupItems gi WITH (UPDLOCK, HOLDLOCK)
-        WHERE gi.GroupID = @GroupID
-          AND gi.OpportunityID = o.OpportunityID
-    );
-
-    DECLARE @Inserted INT = @@ROWCOUNT;
-
-    DECLARE @FinalCount INT;
-
-    SELECT @FinalCount = COUNT(*)
-    FROM dbo.OpportunityGroupItems
-    WHERE GroupID = @GroupID;
-
-    IF @FinalCount <> 12
-        THROW 51003, 'Expected 12 NYSCR relationships.', 1;
-
-    COMMIT TRANSACTION;
-
-    SELECT
-        @Inserted AS RelationshipsCreated,
-        @FinalCount AS FinalLinkedCount,
-        'Success' AS Result;
-
-END TRY
-BEGIN CATCH
-    IF @@TRANCOUNT > 0
-        ROLLBACK TRANSACTION;
-
-    THROW;
-END CATCH;
-
 SELECT
-    s.SourceName,
     g.GroupID,
-    r.RecordsExtracted AS ExpectedCount,
-    COUNT(gi.OpportunityID) AS LinkedCount,
-    r.RecordsExtracted - COUNT(gi.OpportunityID)
-        AS Difference
+    s.SourceName,
+    o.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.FirstSeenAt,
+    o.LastSeenAt
 FROM dbo.OpportunityGroups g
 JOIN dbo.Sources s
     ON s.SourceID = g.SourceID
-JOIN dbo.ExtractionRuns r
-    ON r.RunID = g.RunID
-LEFT JOIN dbo.OpportunityGroupItems gi
-    ON gi.GroupID = g.GroupID
-WHERE g.ExtractDate = '2026-12-23'
-GROUP BY
-    s.SourceName,
-    g.GroupID,
-    r.RecordsExtracted
-ORDER BY s.SourceName;
+JOIN dbo.Opportunities o
+    ON o.SourceID = g.SourceID
+   AND (
+       (o.FirstSeenAt >= '2026-12-23'
+        AND o.FirstSeenAt < '2026-12-24')
+       OR
+       (o.LastSeenAt >= '2026-12-23'
+        AND o.LastSeenAt < '2026-12-24')
+   )
+WHERE g.GroupID IN (704, 740, 741, 742, 707, 708, 709)
+  AND NOT EXISTS (
+      SELECT 1
+      FROM dbo.OpportunityGroupItems gi
+      WHERE gi.GroupID = g.GroupID
+        AND gi.OpportunityID = o.OpportunityID
+  )
+ORDER BY g.GroupID, o.OpportunityID;
