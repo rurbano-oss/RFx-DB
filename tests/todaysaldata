@@ -351,3 +351,30 @@ WHERE g.GroupID = 731
 GROUP BY
     g.GroupID,
     s.SourceName;
+
+-- Next step — Check the remaining groups
+
+SELECT
+    s.SourceID,
+    s.SourceName,
+    g.GroupID,
+    r.RunID,
+    r.RecordsExtracted AS ExpectedCount,
+    COUNT(gi.OpportunityID) AS LinkedCount,
+    r.RecordsExtracted - COUNT(gi.OpportunityID) AS MissingCount
+FROM dbo.ExtractionRuns r
+JOIN dbo.Sources s
+    ON s.SourceID = r.SourceID
+LEFT JOIN dbo.OpportunityGroups g
+    ON g.SourceID = r.SourceID
+   AND g.ExtractDate = r.ExtractDate
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE r.RunID BETWEEN 290 AND 299
+GROUP BY
+    s.SourceID,
+    s.SourceName,
+    g.GroupID,
+    r.RunID,
+    r.RecordsExtracted
+ORDER BY s.SourceName;
