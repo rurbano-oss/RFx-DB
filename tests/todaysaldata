@@ -723,3 +723,114 @@ LEFT JOIN GroupCounts gc
 WHERE r.ExtractDate = '2026-12-23'
   AND r.RunStatus = 'Success'
 ORDER BY s.SourceName;
+
+-- Step 1 — Run the one-time backfill
+
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+DECLARE @FromDate DATE = '2026-05-19';
+DECLARE @ToDate   DATE = '2026-12-24';
+
+-- Do not execute inside another open transaction.
+IF @@TRANCOUNT <> 0
+    THROW 51000, 'An open transaction exists in this session. Resolve it first.', 1;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    -- 1. Prevent ambiguous existing groups.
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.OpportunityGroups
+        WHERE ExtractDate BETWEEN @FromDate AND @ToDate
+        GROUP BY SourceID, ExtractDate
+        HAVING COUNT(*) > 1
+    )
+        THROW 51001, 'Duplicate source/date groups detected. Backfill canceled.', 1;
+
+    -- 2. Find the latest successful extraction for each source/date.
+    ;WITH RankedRuns AS (
+        SELECT
+            r.RunID,
+            r.SourceID,
+            r.ExtractDate,
+            ROW_NUMBER() OVER (
+                PARTITION BY r.SourceID, r.ExtractDate
+                ORDER BY r.CompletedAt DESC, r.RunID DESC
+            ) AS rn
+        FROM dbo.ExtractionRuns r
+        WHERE r.RunStatus = 'Success'
+          AND r.ExtractDate BETWEEN @FromDate AND @ToDate
+    )
+
+    -- 3. Create missing groups only.
+    INSERT INTO dbo.OpportunityGroups (
+        RunID,
+        SourceID,
+        ExtractDate,
+        GroupStatus
+    )
+    SELECT
+        r.RunID,
+        r.SourceID,
+        r.ExtractDate,
+        'Open'
+    FROM RankedRuns r
+    WHERE r.rn = 1
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.OpportunityGroups g WITH (UPDLOCK, HOLDLOCK)
+          WHERE g.SourceID = r.SourceID
+            AND g.ExtractDate = r.ExtractDate
+      );
+
+    DECLARE @GroupsCreated INT = @@ROWCOUNT;
+
+    -- 4. Verify no successful extraction source/date
+    --    is missing a group.
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.ExtractionRuns r
+        WHERE r.RunStatus = 'Success'
+          AND r.ExtractDate BETWEEN @FromDate AND @ToDate
+          AND NOT EXISTS (
+              SELECT 1
+              FROM dbo.OpportunityGroups g
+              WHERE g.SourceID = r.SourceID
+                AND g.ExtractDate = r.ExtractDate
+          )
+    )
+        THROW 51002, 'Some successful runs still lack groups. Backfill canceled.', 1;
+
+    -- 5. Commit automatically.
+    COMMIT TRANSACTION;
+
+    -- 6. Show results.
+    SELECT
+        @FromDate AS FromDate,
+        @ToDate AS ToDate,
+        @GroupsCreated AS GroupsCreated,
+        'Success' AS Result;
+
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+END CATCH;
+GO
+
+-- 7. Summary after backfill.
+SELECT
+    g.ExtractDate,
+    COUNT(*) AS TotalGroups,
+    COUNT(DISTINCT g.SourceID) AS TotalSources,
+    COUNT(gi.OpportunityID) AS LinkedOpportunities
+FROM dbo.OpportunityGroups g
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.GroupID = g.GroupID
+WHERE g.ExtractDate BETWEEN '2026-05-19' AND '2026-12-24'
+GROUP BY g.ExtractDate
+ORDER BY g.ExtractDate DESC;
