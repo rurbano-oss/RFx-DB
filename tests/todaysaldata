@@ -691,3 +691,35 @@ JOIN dbo.Sources s
     ON s.SourceID = r.SourceID
 WHERE r.ExtractDate = '2026-12-23'
 ORDER BY s.SourceName, r.CompletedAt DESC, r.RunID DESC;
+
+-- Next step — Check December 23 group completeness
+
+WITH GroupCounts AS (
+    SELECT
+        g.SourceID,
+        g.ExtractDate,
+        COUNT(DISTINCT g.GroupID) AS GroupCount,
+        COUNT(DISTINCT gi.OpportunityID) AS LinkedCount
+    FROM dbo.OpportunityGroups g
+    LEFT JOIN dbo.OpportunityGroupItems gi
+        ON gi.GroupID = g.GroupID
+    WHERE g.ExtractDate = '2026-12-23'
+    GROUP BY g.SourceID, g.ExtractDate
+)
+SELECT
+    r.RunID,
+    s.SourceID,
+    s.SourceName,
+    r.RecordsExtracted AS ExpectedCount,
+    ISNULL(gc.GroupCount, 0) AS GroupCount,
+    ISNULL(gc.LinkedCount, 0) AS LinkedCount,
+    r.RecordsExtracted - ISNULL(gc.LinkedCount, 0) AS Difference
+FROM dbo.ExtractionRuns r
+JOIN dbo.Sources s
+    ON s.SourceID = r.SourceID
+LEFT JOIN GroupCounts gc
+    ON gc.SourceID = r.SourceID
+   AND gc.ExtractDate = r.ExtractDate
+WHERE r.ExtractDate = '2026-12-23'
+  AND r.RunStatus = 'Success'
+ORDER BY s.SourceName;
