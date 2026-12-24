@@ -119,3 +119,56 @@ JOIN dbo.Sources s
 WHERE s.SourceName = 'SAM.gov'
   AND g.ExtractDate = '2026-12-24'
 ORDER BY g.GroupID, o.OpportunityID;
+
+-- Next step — Identify the remaining 18 opportunities
+
+WITH LatestRuns AS (
+    SELECT
+        r.RunID,
+        r.SourceID,
+        s.SourceName,
+        r.RecordsExtracted,
+        ROW_NUMBER() OVER (
+            PARTITION BY r.SourceID
+            ORDER BY r.CompletedAt DESC, r.RunID DESC
+        ) AS rn
+    FROM dbo.ExtractionRuns r
+    JOIN dbo.Sources s
+        ON s.SourceID = r.SourceID
+    WHERE r.ExtractDate = '2026-12-24'
+      AND r.RunStatus = 'Success'
+),
+MissingCandidates AS (
+    SELECT
+        lr.RunID,
+        lr.SourceID,
+        lr.SourceName,
+        g.GroupID,
+        o.OpportunityID,
+        o.SourceRowID,
+        o.Title,
+        o.ReviewStatus,
+        o.LastSeenAt
+    FROM LatestRuns lr
+    JOIN dbo.Opportunities o
+        ON o.SourceID = lr.SourceID
+    LEFT JOIN dbo.OpportunityGroups g
+        ON g.SourceID = lr.SourceID
+       AND g.ExtractDate = '2026-12-24'
+    WHERE lr.rn = 1
+      AND lr.SourceName <> 'SAM.gov'
+      AND o.LastSeenAt >= '2026-12-24'
+      AND o.LastSeenAt < '2026-12-25'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.OpportunityGroupItems gi
+          JOIN dbo.OpportunityGroups existingGroup
+              ON existingGroup.GroupID = gi.GroupID
+          WHERE gi.OpportunityID = o.OpportunityID
+            AND existingGroup.SourceID = lr.SourceID
+            AND existingGroup.ExtractDate = '2026-12-24'
+      )
+)
+SELECT *
+FROM MissingCandidates
+ORDER BY SourceName, OpportunityID;
