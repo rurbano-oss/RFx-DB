@@ -223,3 +223,21 @@ FROM dbo.Opportunities o
 WHERE o.SourceID = 170
   AND o.SourceRowID IN ('7970', '9062')
 ORDER BY o.SourceRowID;
+
+-- Next step — Verify all NYSCR records
+
+SELECT
+    o.OpportunityID,
+    o.SourceID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus
+FROM dbo.Opportunities o
+WHERE o.SourceID = 170
+  AND o.SourceRowID IN (
+      '9164', '9145', '9042',
+      '9021', '8921', '8649',
+      '8647', '8045', '7064'
+  )
+ORDER BY o.SourceRowID DESC;
