@@ -1,11 +1,10 @@
--- Step 1 — Run the historical matching query
+-- Next step — Summarize the 92 results
 
 WITH GroupCounts AS (
     SELECT
         g.GroupID,
         g.SourceID,
         g.ExtractDate,
-        g.RunID,
         r.RecordsExtracted,
         COUNT(gi.OpportunityID) AS LinkedCount
     FROM dbo.OpportunityGroups g
@@ -18,59 +17,44 @@ WITH GroupCounts AS (
         g.GroupID,
         g.SourceID,
         g.ExtractDate,
-        g.RunID,
         r.RecordsExtracted
 ),
 MissingGroups AS (
     SELECT *
     FROM GroupCounts
     WHERE LinkedCount < RecordsExtracted
+),
+Candidates AS (
+    SELECT
+        g.GroupID,
+        g.ExtractDate,
+        o.OpportunityID,
+        CASE
+            WHEN gi.OpportunityID IS NOT NULL
+                THEN 'Already Linked'
+            ELSE 'Needs Verification'
+        END AS MatchStatus
+    FROM MissingGroups g
+    JOIN dbo.Opportunities o
+        ON o.SourceID = g.SourceID
+       AND (
+            (
+                o.FirstSeenAt >= g.ExtractDate
+                AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate)
+            )
+            OR
+            (
+                o.LastSeenAt >= g.ExtractDate
+                AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate)
+            )
+       )
+    LEFT JOIN dbo.OpportunityGroupItems gi
+        ON gi.GroupID = g.GroupID
+       AND gi.OpportunityID = o.OpportunityID
 )
 SELECT
-    g.ExtractDate,
-    s.SourceName,
-    g.RunID,
-    g.GroupID,
-    g.RecordsExtracted AS ExpectedCount,
-    g.LinkedCount,
-
-    o.OpportunityID,
-    o.SourceRowID,
-    o.SolicitationID,
-    o.Title,
-    o.ReviewStatus,
-    o.FirstSeenAt,
-    o.LastSeenAt,
-
-    CASE
-        WHEN gi.OpportunityID IS NOT NULL
-            THEN 'Already Linked'
-        ELSE 'Candidate - Needs Verification'
-    END AS MatchStatus
-
-FROM MissingGroups g
-JOIN dbo.Sources s
-    ON s.SourceID = g.SourceID
-
-JOIN dbo.Opportunities o
-    ON o.SourceID = g.SourceID
-   AND (
-        (
-            o.FirstSeenAt >= g.ExtractDate
-            AND o.FirstSeenAt < DATEADD(DAY, 1, g.ExtractDate)
-        )
-        OR
-        (
-            o.LastSeenAt >= g.ExtractDate
-            AND o.LastSeenAt < DATEADD(DAY, 1, g.ExtractDate)
-        )
-   )
-
-LEFT JOIN dbo.OpportunityGroupItems gi
-    ON gi.GroupID = g.GroupID
-   AND gi.OpportunityID = o.OpportunityID
-
-ORDER BY
-    g.ExtractDate DESC,
-    s.SourceName,
-    o.OpportunityID;
+    MatchStatus,
+    COUNT(*) AS TotalRecords,
+    COUNT(DISTINCT GroupID) AS AffectedGroups
+FROM Candidates
+GROUP BY MatchStatus;
