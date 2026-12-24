@@ -80,3 +80,20 @@ WHERE o.LastSeenAt >= '2026-12-24'
   AND o.LastSeenAt < '2026-12-25'
 GROUP BY s.SourceName
 ORDER BY s.SourceName;
+
+-- Step 1 — Inspect SAM.gov opportunities
+SELECT
+    o.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    o.ReviewStatus
+FROM dbo.Opportunities o
+INNER JOIN dbo.Sources s
+    ON s.SourceID = o.SourceID
+WHERE s.SourceName = 'SAM.gov'
+  AND o.LastSeenAt >= '2026-12-24'
+  AND o.LastSeenAt < '2026-12-25'
+ORDER BY o.LastSeenAt DESC;
