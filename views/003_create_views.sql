@@ -150,9 +150,12 @@ SELECT
 
     o.FirstSeenAt,
     o.LastSeenAt,
-    o.ModifiedAt
+    o.ModifiedAt,
+    m.RFxID
 
 FROM dbo.OpportunityGroupItems AS gi
+
+LEFT JOIN dbo.RFxManagement m ON m.OpportunityID = o.OpportunityID
 
 INNER JOIN dbo.OpportunityGroups AS g
     ON gi.GroupID = g.GroupID
@@ -657,3 +660,5 @@ ORDER BY ExtractDate DESC, RunID DESC;
 SELECT *
 FROM dbo.vwUpcomingDeadlines
 ORDER BY Deadline ASC, OpportunityID ASC;
+
+
