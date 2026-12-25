@@ -1,0 +1,5 @@
+ALTER TABLE dbo.OpportunityGroupItems
+ADD
+    UpdateReviewStatus NVARCHAR(20) NULL,
+    UpdateReviewedBy NVARCHAR(255) NULL,
+    UpdateReviewedAt DATETIME2(3) NULL;
