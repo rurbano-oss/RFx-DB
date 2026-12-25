@@ -1,0 +1,6 @@
+SELECT
+    ReasonForInclusion,
+    COUNT(*) AS TotalRecords
+FROM dbo.OpportunityGroupItems
+GROUP BY ReasonForInclusion
+ORDER BY TotalRecords DESC;
