@@ -147,6 +147,9 @@ SELECT
 
     gi.ReasonForInclusion,
     gi.LinkedAt,
+    gi.UpdateReviewStatus,
+    gi.UpdateReviewedBy,
+    gi.UpdateReviewedAt,
 
     o.FirstSeenAt,
     o.LastSeenAt,
@@ -155,13 +158,13 @@ SELECT
 
 FROM dbo.OpportunityGroupItems AS gi
 
-LEFT JOIN dbo.RFxManagement m ON m.OpportunityID = o.OpportunityID
-
 INNER JOIN dbo.OpportunityGroups AS g
     ON gi.GroupID = g.GroupID
 
 INNER JOIN dbo.Opportunities AS o
     ON gi.OpportunityID = o.OpportunityID
+
+LEFT JOIN dbo.RFxManagement m ON m.OpportunityID = o.OpportunityID
 
 INNER JOIN dbo.Sources AS s
     ON o.SourceID = s.SourceID

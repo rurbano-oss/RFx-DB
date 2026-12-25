@@ -169,7 +169,8 @@ BEGIN
       o.SourceID,o.SourceName,o.SourceURL,o.ReviewStatus,o.AnalysisStatus,
       o.PursuitStatus,o.PursuitOwner,o.PursuitNextAction,o.PursuitNextActionDueAt,
       o.PursuitConfirmedAt,o.LatestReviewNote,o.LastReviewedBy,o.LastReviewedAt,
-      o.ReasonForInclusion,o.LinkedAt,o.FirstSeenAt,o.LastSeenAt,o.ModifiedAt,o.RFxID
+      o.ReasonForInclusion,o.LinkedAt,o.FirstSeenAt,o.LastSeenAt,o.ModifiedAt,o.RFxID,
+      o.UpdateReviewStatus,o.UpdateReviewedBy,o.UpdateReviewedAt
    FROM dbo.vwOpportunityCatalog o
    WHERE o.GroupID=@GroupID
      AND (@Search IS NULL OR o.Title LIKE '%'+@Search+'%' OR o.Agency LIKE '%'+@Search+'%'
@@ -187,7 +188,8 @@ BEGIN
       o.SourceID,o.SourceName,o.SourceURL,o.ReviewStatus,o.AnalysisStatus,
       o.PursuitStatus,o.PursuitOwner,o.PursuitNextAction,o.PursuitNextActionDueAt,
       o.PursuitConfirmedAt,o.LatestReviewNote,o.LastReviewedBy,o.LastReviewedAt,
-      o.ReasonForInclusion,o.LinkedAt,o.FirstSeenAt,o.LastSeenAt,o.ModifiedAt,o.RFxID
+      o.ReasonForInclusion,o.LinkedAt,o.FirstSeenAt,o.LastSeenAt,o.ModifiedAt,o.RFxID,
+      o.UpdateReviewStatus,o.UpdateReviewedBy,o.UpdateReviewedAt,
       m.TotalRecords,@PageNumber AS PageNumber,@PageSize AS PageSize,
       CONVERT(BIT,CASE WHEN o.OpportunityID IS NULL THEN 0 ELSE 1 END) AS HasData
  FROM Meta m LEFT JOIN Ranked o ON o.RowNum > @Offset AND o.RowNum <= @Offset+@PageSize
