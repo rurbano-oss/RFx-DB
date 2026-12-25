@@ -1,0 +1,72 @@
+SELECT
+    (SELECT COUNT(*) FROM dbo.OpportunityReviews)
+        AS OpportunityReviewsToDelete,
+
+    (SELECT COUNT(*)
+     FROM dbo.OpportunityGroupItems
+     WHERE UpdateReviewStatus IS NOT NULL)
+        AS OpportunityGroupItemsToReset,
+
+    (SELECT COUNT(*)
+     FROM dbo.OpportunityGroups
+     WHERE GroupStatus IS NULL OR GroupStatus <> 'Open')
+        AS OpportunityGroupsToReset,
+
+    (SELECT COUNT(*)
+     FROM dbo.Opportunities
+     WHERE ReviewStatus IS NULL OR ReviewStatus <> 'Open')
+        AS OpportunitiesToReset,
+
+    (SELECT COUNT(*)
+     FROM dbo.RFxManagement
+     WHERE OpportunityID IS NOT NULL)
+        AS RFxManagementToDelete;
+
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    DELETE FROM dbo.OpportunityReviews;
+
+    DECLARE @OpportunityReviewsDeleted INT=@@ROWCOUNT;
+
+    UPDATE dbo.OpportunityGroupItems
+        SET
+            UpdateReviewStatus = NULL,
+            UpdateReviewedBy = NULL,
+            UpdateReviewedAt = NULL
+        WHERE UpdateReviewStatus IS NOT NULL;
+
+    DECLARE @OpportunityGroupItemsUpdated INT=@@ROWCOUNT;
+
+    UPDATE dbo.OpportunityGroups
+        SET
+            GroupStatus = 'Open'
+        WHERE GroupStatus <> 'Open';
+
+    DECLARE @OpportunityGroupsUpdated INT=@@ROWCOUNT;
+
+    UPDATE dbo.Opportunities
+        SET
+            ReviewStatus = 'Open'
+        WHERE ReviewStatus <> 'Open';
+
+    DECLARE @OpportunitiesUpdated INT=@@ROWCOUNT;
+    
+    DELETE dbo.RFxManagement
+        WHERE OpportunityID is not null;
+
+    DECLARE @RFxManagementDeleted INT=@@ROWCOUNT;
+
+    COMMIT TRANSACTION;
+    SELECT @OpportunityReviewsDeleted AS OpportunityReviewsDeleted,
+           @OpportunityGroupItemsUpdated AS OpportunityGroupItemsUpdated,
+           @OpportunityGroupsUpdated AS OpportunityGroupsUpdated,
+           @OpportunitiesUpdated AS OpportunitiesUpdated,
+           @RFxManagementDeleted AS RFxManagementDeleted
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
