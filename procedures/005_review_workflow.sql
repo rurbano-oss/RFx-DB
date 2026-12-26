@@ -213,6 +213,14 @@ BEGIN
           AND g.GroupStatus <> ns.NewGroupStatus;
 
         --------------------------------------------------
+        -- Complete RFx Management handoff
+        --------------------------------------------------
+
+        EXEC dbo.usp_RFxHandoff
+            @OpportunityID = @OpportunityID,
+            @ReviewStatus = @ReviewDecision;
+
+        --------------------------------------------------
         -- 9. Commit transaction
         --------------------------------------------------
 
