@@ -1,0 +1,128 @@
+// Complete Save button — OnSelect
+
+If(
+    !varOpportunitySaving,
+
+    Set(varOpportunitySaving, true);
+
+    // 1. Save opportunity review and RFx handoff
+    Set(
+        varOpportunityReviewSaved,
+        IfError(
+            'ibc-sql-dev-db'.dbouspSaveOpportunityReview(
+                {
+                    OpportunityID: varEditOpportunityID,
+                    ReviewDecision: ddEditStatus.Selected.Value,
+                    Comments: txtEditNotes.Text,
+                    ReviewedBy: User().Email,
+                    GroupID: varSelectedGroupID
+                }
+            ),
+
+            Notify(
+                "Failed to save opportunity review: " &
+                FirstError.Message,
+                NotificationType.Error
+            );
+            false,
+
+            true
+        )
+    );
+
+    // 2. Continue only if the save succeeded
+    If(
+        varOpportunityReviewSaved,
+
+        // Refresh opportunity data
+        IfError(
+            Set(
+                varOpportunityResponse,
+                'ibc-sql-dev-db'.dbouspGetOpportunityCatalogPaged(
+                    {
+                        GroupID: varSelectedGroupID,
+                        PageNumber: varOpportunityPage,
+                        PageSize: varOpportunityPageSize
+                    }
+                )
+            ),
+
+            Notify(
+                "Review was saved, but refreshing the opportunity list failed: " &
+                FirstError.Message,
+                NotificationType.Warning
+            ),
+
+            // Rebuild the gallery collection
+            IfError(
+                ClearCollect(
+                    colOpportunityPage,
+                    ForAll(
+                        Sequence(
+                            CountRows(
+                                varOpportunityResponse.ResultSets.Table1
+                            )
+                        ) As row,
+                        Patch(
+                            Index(
+                                varOpportunityResponse.ResultSets.Table1,
+                                row.Value
+                            ),
+                            {
+                                RowNumber:
+                                    (varOpportunityPage - 1) *
+                                    varOpportunityPageSize + row.Value
+                            }
+                        )
+                    )
+                ),
+
+                Notify(
+                    "Review was saved, but updating the opportunity list failed: " &
+                    FirstError.Message,
+                    NotificationType.Warning
+                ),
+
+                Notify(
+                    "Opportunity review saved successfully.",
+                    NotificationType.Success
+                )
+            )
+        );
+
+        // 3. Close popup
+        Set(varShowEditOpportunity, false);
+        Set(varShowEditPopup, false);
+
+        // 4. Clear variables
+        Set(varEditOpportunityID, Blank());
+        Set(varEditOpportunityTitle, Blank());
+
+        // 5. Reset controls
+        Reset(ddEditStatus);
+        Reset(txtEditNotes)
+    );
+
+    // 6. Release saving flag
+    Set(varOpportunitySaving, false)
+);
+
+
+
+
+// Save button — DisplayMode
+
+If(
+    varOpportunitySaving,
+    DisplayMode.Disabled,
+    DisplayMode.Edit
+)
+
+
+// Save button — Text
+
+If(
+    varOpportunitySaving,
+    "Saving...",
+    "Save"
+)
