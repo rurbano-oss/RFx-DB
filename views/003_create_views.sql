@@ -154,7 +154,8 @@ SELECT
     o.FirstSeenAt,
     o.LastSeenAt,
     o.ModifiedAt,
-    m.RFxID
+    m.RFxID,
+    m.NeedsScreeningReview
 
 FROM dbo.OpportunityGroupItems AS gi
 
