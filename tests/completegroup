@@ -1,0 +1,16 @@
+SELECT
+    gi.GroupID,
+    gi.OpportunityID,
+    o.ReviewStatus,
+    r.RFxID,
+    r.NeedsScreeningReview,
+    gi.UpdateReviewStatus,
+    gi.UpdateReviewedBy,
+    gi.UpdateReviewedAt
+FROM dbo.OpportunityGroupItems AS gi
+INNER JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = o.OpportunityID
+WHERE gi.GroupID = 728
+ORDER BY gi.OpportunityID DESC;
