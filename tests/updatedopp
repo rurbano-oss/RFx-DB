@@ -160,3 +160,24 @@ WHERE o.OpportunityID IN (
 ORDER BY
     o.OpportunityID DESC,
     g.ExtractDate DESC;
+
+
+SELECT
+    gi.GroupID,
+    gi.OpportunityID,
+    gi.ReasonForInclusion,
+    o.ReviewStatus,
+    r.RFxID,
+    gi.UpdateReviewStatus
+FROM dbo.OpportunityGroupItems AS gi
+INNER JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = o.OpportunityID
+WHERE gi.GroupID = 745
+  AND gi.OpportunityID = 7315;
+
+EXEC dbo.usp_GetOpportunityCatalogPaged
+    @GroupID = 745,
+    @PageNumber = 1,
+    @PageSize = 20;
