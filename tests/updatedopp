@@ -40,3 +40,38 @@ SELECT TOP (50)
     UpdatedRecords
 FROM dbo.ExtractionRuns
 ORDER BY ExtractDate DESC, RunID DESC;
+
+
+SELECT
+    er.RunID,
+    er.ExtractDate,
+    s.SourceName,
+    er.NewRecords,
+    er.UpdatedRecords,
+    g.GroupID,
+    gi.OpportunityID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    gi.ReasonForInclusion
+FROM dbo.ExtractionRuns AS er
+INNER JOIN dbo.Sources AS s
+    ON s.SourceID = er.SourceID
+LEFT JOIN dbo.OpportunityGroups AS g
+    ON g.RunID = er.RunID
+LEFT JOIN dbo.OpportunityGroupItems AS gi
+    ON gi.GroupID = g.GroupID
+LEFT JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+WHERE er.UpdatedRecords > 0
+  AND er.RunStatus = 'Success'
+  AND er.ExtractDate = (
+      SELECT MAX(ExtractDate)
+      FROM dbo.ExtractionRuns
+      WHERE RunStatus = 'Success'
+  )
+ORDER BY
+    er.RunID DESC,
+    gi.OpportunityID DESC;
