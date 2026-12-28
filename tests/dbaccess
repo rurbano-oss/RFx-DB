@@ -1,7 +1,28 @@
-SELECT
-    name,
-    type_desc
-FROM sys.database_principals
-WHERE name LIKE '%prathibia%'
-   OR name LIKE '%prathibha%'
-   OR name LIKE '%pratibha%';
+GRANT SELECT ON OBJECT::dbo.vwDashboardSummary
+TO [PRATHIBIA_EMAIL];
+
+GRANT SELECT ON OBJECT::dbo.vwOpportunityGroups
+TO [PRATHIBIA_EMAIL];
+
+GRANT SELECT ON OBJECT::dbo.vwOpportunityCatalog
+TO [PRATHIBIA_EMAIL];
+
+GRANT SELECT ON OBJECT::dbo.vwUpcomingDeadlines
+TO [PRATHIBIA_EMAIL];
+
+GRANT EXECUTE ON OBJECT::dbo.usp_GetOpportunityGroupsPaged
+TO [PRATHIBIA_EMAIL];
+
+GRANT EXECUTE ON OBJECT::dbo.usp_GetOpportunityCatalogPaged
+TO [PRATHIBIA_EMAIL];
+
+GRANT EXECUTE ON OBJECT::dbo.usp_SaveOpportunityReview
+TO [PRATHIBIA_EMAIL];
+
+GRANT EXECUTE ON OBJECT::dbo.usp_MarkOpportunityUpdateReviewed
+TO [PRATHIBIA_EMAIL];
+
+SELECT name AS ViewName
+FROM sys.views
+WHERE schema_id = SCHEMA_ID('dbo')
+ORDER BY name;
