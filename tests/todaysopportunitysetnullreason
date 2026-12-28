@@ -23,3 +23,47 @@ WHERE CAST(og.ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
 -- After verification, execute one:
 -- COMMIT TRANSACTION;
 -- ROLLBACK TRANSACTION;
+
+
+
+
+UPDATE dbo.OpportunityGroups
+SET GroupStatus = 'Open'
+WHERE CAST(ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
+
+SELECT @@ROWCOUNT AS UpdatedGroups;
+
+
+SELECT
+    GroupID,
+    ExtractDate,
+    GroupStatus
+FROM dbo.OpportunityGroups
+WHERE CAST(ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
+
+
+
+UPDATE o
+SET o.ReviewStatus = 'Open'
+FROM dbo.Opportunities o
+INNER JOIN dbo.OpportunityGroupItems ogi
+    ON o.OpportunityID = ogi.OpportunityID
+INNER JOIN dbo.OpportunityGroups og
+    ON ogi.GroupID = og.GroupID
+WHERE CAST(og.ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
+
+SELECT @@ROWCOUNT AS UpdatedRows;
+
+
+
+SELECT DISTINCT
+    o.OpportunityID,
+    o.ReviewStatus,
+    ogi.ReasonForInclusion,
+    ogi.UpdateReviewStatus
+FROM dbo.Opportunities o
+INNER JOIN dbo.OpportunityGroupItems ogi
+    ON o.OpportunityID = ogi.OpportunityID
+INNER JOIN dbo.OpportunityGroups og
+    ON ogi.GroupID = og.GroupID
+WHERE CAST(og.ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
