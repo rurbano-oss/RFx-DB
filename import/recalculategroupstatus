@@ -1,0 +1,150 @@
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+BEGIN TRY
+
+    BEGIN TRANSACTION;
+
+    --------------------------------------------------
+    -- 1. Calculate review progress for all groups
+    --------------------------------------------------
+
+    ;WITH GroupProgress AS (
+        SELECT
+            g.GroupID,
+
+            COUNT_BIG(gi.OpportunityID) AS TotalCount,
+
+            COUNT_BIG(
+                CASE
+                    WHEN gi.UpdateReviewStatus = 'Reviewed'
+                    THEN 1
+                END
+            ) AS ReviewedCount
+
+        FROM dbo.OpportunityGroups AS g
+
+        LEFT JOIN dbo.OpportunityGroupItems AS gi
+            ON gi.GroupID = g.GroupID
+
+        GROUP BY g.GroupID
+    ),
+
+    --------------------------------------------------
+    -- 2. Determine new group statuses
+    --------------------------------------------------
+
+    NewStatuses AS (
+        SELECT
+            GroupID,
+            TotalCount,
+            ReviewedCount,
+
+            CASE
+                WHEN ReviewedCount = 0
+                    THEN 'Open'
+
+                WHEN ReviewedCount < TotalCount
+                    THEN 'In Progress'
+
+                ELSE 'Closed'
+
+            END AS NewGroupStatus
+
+        FROM GroupProgress
+    )
+
+    --------------------------------------------------
+    -- 3. Update groups whose status has changed
+    --------------------------------------------------
+
+    UPDATE g
+    SET
+        g.GroupStatus = ns.NewGroupStatus
+
+    OUTPUT
+        inserted.GroupID,
+        deleted.GroupStatus AS PreviousStatus,
+        inserted.GroupStatus AS NewStatus
+
+    FROM dbo.OpportunityGroups AS g
+
+    INNER JOIN NewStatuses AS ns
+        ON ns.GroupID = g.GroupID
+
+    WHERE ISNULL(g.GroupStatus, '') <> 'Pending'
+      AND ISNULL(g.GroupStatus, '') <> ns.NewGroupStatus;
+
+    --------------------------------------------------
+    -- 4. Commit changes
+    --------------------------------------------------
+
+    COMMIT TRANSACTION;
+
+    --------------------------------------------------
+    -- 5. Return updated group details
+    --------------------------------------------------
+
+    SELECT
+        g.GroupID,
+        g.ExtractDate,
+        g.SourceID,
+        g.GroupStatus,
+
+        COUNT_BIG(gi.OpportunityID) AS TotalCount,
+
+        COUNT_BIG(
+            CASE
+                WHEN gi.UpdateReviewStatus = 'Reviewed'
+                THEN 1
+            END
+        ) AS ReviewedCount,
+
+        COUNT_BIG(
+            CASE
+                WHEN gi.OpportunityID IS NOT NULL
+                 AND ISNULL(gi.UpdateReviewStatus, '') <> 'Reviewed'
+                THEN 1
+            END
+        ) AS PendingCount,
+
+        g.ModifiedBy,
+        g.ModifiedAt
+
+    FROM dbo.OpportunityGroups AS g
+
+    LEFT JOIN dbo.OpportunityGroupItems AS gi
+        ON gi.GroupID = g.GroupID
+
+    GROUP BY
+        g.GroupID,
+        g.ExtractDate,
+        g.SourceID,
+        g.GroupStatus,
+        g.ModifiedBy,
+        g.ModifiedAt
+
+    ORDER BY
+        g.ExtractDate DESC,
+        g.GroupID DESC;
+
+    --------------------------------------------------
+    -- 6. Return group status summary
+    --------------------------------------------------
+
+    SELECT
+        GroupStatus,
+        COUNT_BIG(*) AS TotalGroups
+    FROM dbo.OpportunityGroups
+    GROUP BY GroupStatus
+    ORDER BY GroupStatus;
+
+END TRY
+BEGIN CATCH
+
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+
+    THROW;
+
+END CATCH;
