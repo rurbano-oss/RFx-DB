@@ -1,0 +1,42 @@
+SELECT
+    ReasonForInclusion,
+    COUNT(*) AS TotalRecords
+FROM dbo.OpportunityGroupItems
+GROUP BY ReasonForInclusion
+ORDER BY TotalRecords DESC;
+
+SELECT TOP (100)
+    g.GroupID,
+    g.ExtractDate,
+    o.OpportunityID,
+    o.SolicitationID,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    o.UpdatedDate,
+    gi.LinkedAt,
+    gi.ReasonForInclusion,
+    gi.UpdateReviewStatus,
+    r.RFxID,
+    r.NeedsScreeningReview
+FROM dbo.OpportunityGroupItems AS gi
+INNER JOIN dbo.OpportunityGroups AS g
+    ON g.GroupID = gi.GroupID
+INNER JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = o.OpportunityID
+ORDER BY
+    g.ExtractDate DESC,
+    gi.OpportunityID DESC;
+
+SELECT TOP (50)
+    RunID,
+    SourceID,
+    ExtractDate,
+    RunStatus,
+    RecordsExtracted,
+    NewRecords,
+    UpdatedRecords
+FROM dbo.ExtractionRuns
+ORDER BY ExtractDate DESC, RunID DESC;
