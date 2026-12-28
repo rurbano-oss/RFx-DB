@@ -75,3 +75,54 @@ WHERE er.UpdatedRecords > 0
 ORDER BY
     er.RunID DESC,
     gi.OpportunityID DESC;
+
+
+DECLARE @ExtractDate DATE = (
+    SELECT MAX(ExtractDate)
+    FROM dbo.ExtractionRuns
+    WHERE RunStatus = 'Success'
+);
+
+SELECT
+    g.GroupID,
+    s.SourceName,
+
+    o.OpportunityID AS CurrentOpportunityID,
+    o.SolicitationID,
+    o.Title AS CurrentTitle,
+    o.FirstSeenAt AS CurrentFirstSeenAt,
+
+    old.OpportunityID AS PreviousOpportunityID,
+    old.Title AS PreviousTitle,
+    old.FirstSeenAt AS PreviousFirstSeenAt,
+    old.ReviewStatus AS PreviousReviewStatus,
+
+    r.RFxID AS PreviousRFxID
+
+FROM dbo.OpportunityGroupItems AS gi
+
+INNER JOIN dbo.OpportunityGroups AS g
+    ON g.GroupID = gi.GroupID
+
+INNER JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+
+INNER JOIN dbo.Sources AS s
+    ON s.SourceID = o.SourceID
+
+INNER JOIN dbo.Opportunities AS old
+    ON old.SourceID = o.SourceID
+    AND old.SolicitationID = o.SolicitationID
+    AND old.OpportunityID <> o.OpportunityID
+    AND old.FirstSeenAt < o.FirstSeenAt
+
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = old.OpportunityID
+
+WHERE g.ExtractDate = @ExtractDate
+  AND NULLIF(LTRIM(RTRIM(o.SolicitationID)), '') IS NOT NULL
+
+ORDER BY
+    s.SourceName,
+    o.OpportunityID,
+    old.FirstSeenAt DESC;
