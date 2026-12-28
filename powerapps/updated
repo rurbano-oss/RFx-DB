@@ -1,0 +1,22 @@
+Mark as Reviewed button — Visible
+
+ThisItem.ReasonForInclusion = "Updated" &&
+ThisItem.ReviewStatus in ["Analyze", "TBD"] &&
+!IsBlank(ThisItem.RFxID) &&
+IsBlank(ThisItem.UpdateReviewStatus)
+
+Status label — Text
+
+If(
+    ThisItem.ReasonForInclusion = "Updated" &&
+    ThisItem.ReviewStatus in ["Analyze", "TBD"] &&
+    !IsBlank(ThisItem.RFxID),
+
+    If(
+        ThisItem.UpdateReviewStatus = "Reviewed",
+        "Reviewed",
+        "Open"
+    ),
+
+    ThisItem.ReviewStatus
+)
