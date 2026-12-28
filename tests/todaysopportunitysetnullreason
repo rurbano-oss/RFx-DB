@@ -1,0 +1,25 @@
+BEGIN TRANSACTION;
+
+UPDATE ogi
+SET ogi.ReasonForInclusion = NULL
+FROM dbo.OpportunityGroupItems ogi
+INNER JOIN dbo.OpportunityGroups og
+    ON ogi.GroupID = og.GroupID
+WHERE CAST(og.ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
+
+SELECT @@ROWCOUNT AS UpdatedRows;
+
+-- Verify
+SELECT
+    ogi.OpportunityID,
+    og.GroupID,
+    og.ExtractDate,
+    ogi.ReasonForInclusion
+FROM dbo.OpportunityGroupItems ogi
+INNER JOIN dbo.OpportunityGroups og
+    ON ogi.GroupID = og.GroupID
+WHERE CAST(og.ExtractDate AS DATE) = CAST(GETUTCDATE() AS DATE);
+
+-- After verification, execute one:
+-- COMMIT TRANSACTION;
+-- ROLLBACK TRANSACTION;
