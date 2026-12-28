@@ -126,3 +126,37 @@ ORDER BY
     s.SourceName,
     o.OpportunityID,
     old.FirstSeenAt DESC;
+
+SELECT
+    o.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.OpportunityURL,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    g.GroupID,
+    g.ExtractDate,
+    gi.ReasonForInclusion,
+    gi.UpdateReviewStatus,
+    gi.UpdateReviewedBy,
+    gi.UpdateReviewedAt,
+    r.RFxID,
+    r.NeedsScreeningReview
+FROM dbo.Opportunities AS o
+LEFT JOIN dbo.OpportunityGroupItems AS gi
+    ON gi.OpportunityID = o.OpportunityID
+LEFT JOIN dbo.OpportunityGroups AS g
+    ON g.GroupID = gi.GroupID
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = o.OpportunityID
+WHERE o.OpportunityID IN (
+    7315,
+    7286,
+    7278,
+    7284
+)
+ORDER BY
+    o.OpportunityID DESC,
+    g.ExtractDate DESC;
