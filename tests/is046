@@ -80,3 +80,62 @@ HAVING COUNT(DISTINCT OpportunityID) > 1
 ORDER BY
     ExtractDate DESC,
     GroupID DESC;
+
+
+
+SELECT
+    gi.GroupID,
+    g.ExtractDate,
+    gi.OpportunityID,
+    o.SourceRowID,
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    o.UpdatedDate,
+    gi.LinkedAt,
+    gi.ReasonForInclusion,
+    gi.UpdateReviewStatus,
+    gi.UpdateReviewedBy,
+    gi.UpdateReviewedAt,
+
+    r.ReviewDecision AS LastGroupReviewDecision,
+    r.ReviewedBy AS LastGroupReviewedBy,
+    r.ReviewedAt AS LastGroupReviewedAt
+
+FROM dbo.OpportunityGroupItems gi
+
+INNER JOIN dbo.OpportunityGroups g
+    ON g.GroupID = gi.GroupID
+
+INNER JOIN dbo.Opportunities o
+    ON o.OpportunityID = gi.OpportunityID
+
+OUTER APPLY
+(
+    SELECT TOP (1)
+        ReviewDecision,
+        ReviewedBy,
+        ReviewedAt
+
+    FROM dbo.OpportunityReviews
+
+    WHERE GroupID = gi.GroupID
+      AND OpportunityID = gi.OpportunityID
+
+    ORDER BY ReviewedAt DESC, ReviewID DESC
+
+) r
+
+WHERE gi.GroupID IN (745, 728, 727)
+  AND o.SourceID = 145
+  AND (
+      o.SourceRowID = '8950'
+      OR o.SourceRowID LIKE '8950-V-%'
+  )
+
+ORDER BY
+    gi.GroupID DESC,
+    gi.LinkedAt DESC,
+    gi.OpportunityID DESC;
