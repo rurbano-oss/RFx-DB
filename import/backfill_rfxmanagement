@@ -98,3 +98,28 @@ SELECT
 FROM dbo.RFxManagement
 WHERE OpportunityID IS NOT NULL
 ORDER BY RFxID DESC;
+
+
+-- test
+
+SELECT
+    r.RFxID,
+    r.OpportunityID,
+    r.Title,
+
+    o.ProcurementType AS SourceProcurementType,
+    r.ProcurementType AS RFxProcurementType,
+
+    o.RFxType AS SourceRFxType,
+    r.RFxType AS ManagementRFxType,
+
+    o.SolicitationID AS SourceSolicitationID,
+    r.SolicitationID AS RFxSolicitationID,
+
+    o.OpportunityURL AS SourceURL,
+    r.RFPWebsiteURL AS RFxWebsiteURL
+
+FROM dbo.RFxManagement r
+LEFT JOIN dbo.Opportunities o
+    ON o.OpportunityID = r.OpportunityID
+WHERE r.Title LIKE '%Solutions for In-Person Payments%';
