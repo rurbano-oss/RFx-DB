@@ -41,3 +41,21 @@ With(
     !IsBlank(ThisItem.RFxID) &&
     ThisItem.UpdateReviewStatus = "Reviewed"
 )
+
+
+SELECT
+    gi.GroupID,
+    gi.OpportunityID,
+    gi.ReasonForInclusion,
+    o.ReviewStatus,
+    r.RFxID,
+    r.NeedsScreeningReview,
+    gi.UpdateReviewStatus
+FROM dbo.OpportunityGroupItems AS gi
+INNER JOIN dbo.Opportunities AS o
+    ON o.OpportunityID = gi.OpportunityID
+LEFT JOIN dbo.RFxManagement AS r
+    ON r.OpportunityID = o.OpportunityID
+WHERE gi.GroupID = 749
+  AND gi.OpportunityID IN (7312, 7311, 7310, 7309)
+ORDER BY gi.OpportunityID DESC;
