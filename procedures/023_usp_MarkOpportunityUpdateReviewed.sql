@@ -11,26 +11,39 @@ BEGIN
         THROW 51001, 'Reviewer is required.', 1;
 
     BEGIN TRY
+
         BEGIN TRANSACTION;
 
         DECLARE @CurrentStatus NVARCHAR(20);
         DECLARE @MatchCount BIGINT;
+        DECLARE @ReviewedAt DATETIME2(7) = SYSUTCDATETIME();
 
-        -- Lock the current group during review processing
+        --------------------------------------------------
+        -- 1. Lock current group
+        --------------------------------------------------
+
         IF NOT EXISTS (
             SELECT 1
-            FROM dbo.OpportunityGroups WITH (UPDLOCK, HOLDLOCK)
+            FROM dbo.OpportunityGroups
+                WITH (UPDLOCK, HOLDLOCK)
             WHERE GroupID = @GroupID
         )
             THROW 51006, 'Opportunity group not found.', 1;
 
+        --------------------------------------------------
+        -- 2. Validate group relationship
+        --------------------------------------------------
+
         SELECT @MatchCount = COUNT_BIG(*)
-        FROM dbo.OpportunityGroupItems WITH (UPDLOCK, HOLDLOCK)
+        FROM dbo.OpportunityGroupItems
+            WITH (UPDLOCK, HOLDLOCK)
         WHERE GroupID = @GroupID
           AND OpportunityID = @OpportunityID;
 
         IF @MatchCount <> 1
-            THROW 51002, 'Invalid or duplicate group relationship.', 1;
+            THROW 51002,
+                'Invalid or duplicate group relationship.',
+                1;
 
         SELECT @CurrentStatus = UpdateReviewStatus
         FROM dbo.OpportunityGroupItems
@@ -38,29 +51,44 @@ BEGIN
           AND OpportunityID = @OpportunityID;
 
         IF @CurrentStatus IS NOT NULL
-            THROW 51003, 'This update has already been reviewed.', 1;
+            THROW 51003,
+                'This update has already been reviewed.',
+                1;
+
+        --------------------------------------------------
+        -- 3. Validate RFx Management record
+        --------------------------------------------------
 
         IF NOT EXISTS (
             SELECT 1
-            FROM dbo.RFxManagement WITH (UPDLOCK, HOLDLOCK)
+            FROM dbo.RFxManagement
+                WITH (UPDLOCK, HOLDLOCK)
             WHERE OpportunityID = @OpportunityID
         )
-            THROW 51004, 'No existing RFx Management record found.', 1;
+            THROW 51004,
+                'No existing RFx Management record found.',
+                1;
+
+        --------------------------------------------------
+        -- 4. Mark opportunity update as reviewed
+        --------------------------------------------------
 
         UPDATE dbo.OpportunityGroupItems
         SET
             UpdateReviewStatus = 'Reviewed',
             UpdateReviewedBy = @ReviewedBy,
-            UpdateReviewedAt = SYSUTCDATETIME()
+            UpdateReviewedAt = @ReviewedAt
         WHERE GroupID = @GroupID
           AND OpportunityID = @OpportunityID
           AND UpdateReviewStatus IS NULL;
 
         IF @@ROWCOUNT <> 1
-            THROW 51005, 'Unable to mark update as reviewed.', 1;
+            THROW 51005,
+                'Unable to mark update as reviewed.',
+                1;
 
         --------------------------------------------------
-        -- NEW: Recalculate opportunity group status
+        -- 5. Recalculate opportunity group status
         --------------------------------------------------
 
         DECLARE @TotalCount BIGINT;
@@ -69,12 +97,14 @@ BEGIN
 
         SELECT
             @TotalCount = COUNT_BIG(*),
+
             @ReviewedCount = COUNT_BIG(
                 CASE
                     WHEN UpdateReviewStatus = 'Reviewed'
                     THEN 1
                 END
             )
+
         FROM dbo.OpportunityGroupItems
         WHERE GroupID = @GroupID;
 
@@ -82,22 +112,33 @@ BEGIN
             CASE
                 WHEN @ReviewedCount = 0
                     THEN 'Open'
+
                 WHEN @ReviewedCount < @TotalCount
                     THEN 'In Progress'
+
                 ELSE 'Closed'
             END;
 
+        --------------------------------------------------
+        -- IS-041: Always update modification information
+        --------------------------------------------------
+
         UPDATE dbo.OpportunityGroups
         SET
-            GroupStatus = @NewGroupStatus,
+            GroupStatus =
+                CASE
+                    WHEN GroupStatus = 'Pending'
+                        THEN GroupStatus
+                    ELSE @NewGroupStatus
+                END,
+
             ModifiedBy = @ReviewedBy,
-            ModifiedAt = SYSUTCDATETIME()
-        WHERE GroupID = @GroupID
-          AND GroupStatus <> 'Pending'
-          AND GroupStatus <> @NewGroupStatus;
+            ModifiedAt = @ReviewedAt
+
+        WHERE GroupID = @GroupID;
 
         --------------------------------------------------
-        -- Commit transaction
+        -- 6. Commit transaction
         --------------------------------------------------
 
         COMMIT TRANSACTION;
@@ -114,6 +155,7 @@ BEGIN
           AND OpportunityID = @OpportunityID;
 
     END TRY
+
     BEGIN CATCH
 
         IF @@TRANCOUNT > 0
@@ -122,6 +164,6 @@ BEGIN
         THROW;
 
     END CATCH;
-END;
 
+END;
 GO

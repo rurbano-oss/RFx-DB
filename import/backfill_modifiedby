@@ -1,0 +1,74 @@
+SET XACT_ABORT ON;
+
+BEGIN TRANSACTION;
+
+;WITH ReviewActivity AS
+(
+    SELECT
+        GroupID,
+        ReviewedBy,
+        ReviewedAt
+    FROM dbo.OpportunityReviews
+    WHERE GroupID IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        GroupID,
+        UpdateReviewedBy AS ReviewedBy,
+        UpdateReviewedAt AS ReviewedAt
+    FROM dbo.OpportunityGroupItems
+    WHERE UpdateReviewStatus = 'Reviewed'
+),
+
+LatestReview AS
+(
+    SELECT
+        GroupID,
+        ReviewedBy,
+        ReviewedAt,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY GroupID
+            ORDER BY ReviewedAt DESC, ReviewedBy DESC
+        ) AS RowNum
+
+    FROM ReviewActivity
+    WHERE NULLIF(TRIM(ReviewedBy), '') IS NOT NULL
+      AND ReviewedAt IS NOT NULL
+)
+
+UPDATE g
+SET
+    g.ModifiedBy = r.ReviewedBy,
+    g.ModifiedAt = r.ReviewedAt
+
+FROM dbo.OpportunityGroups g
+
+INNER JOIN LatestReview r
+    ON r.GroupID = g.GroupID
+   AND r.RowNum = 1
+
+WHERE NULLIF(TRIM(g.ModifiedBy), '') IS NULL
+  AND (
+      g.ModifiedAt IS NULL
+      OR r.ReviewedAt >= g.ModifiedAt
+  );
+
+SELECT @@ROWCOUNT AS UpdatedGroups;
+
+COMMIT TRANSACTION;
+
+
+SELECT
+    GroupID,
+    ExtractDate,
+    GroupStatus,
+    ModifiedBy,
+    ModifiedAt
+FROM dbo.OpportunityGroups
+WHERE GroupID IN (
+    753, 754, 755, 756, 757,
+    758, 759, 760, 761, 762
+)
+ORDER BY GroupID DESC;

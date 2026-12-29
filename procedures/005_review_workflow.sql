@@ -58,20 +58,17 @@ BEGIN
     IF NULLIF(LTRIM(RTRIM(@ReviewedBy)), '') IS NULL
         THROW 50013, 'ReviewedBy is required.', 1;
 
-    --------------------------------------------------
-    -- 2. Begin transaction
-    --------------------------------------------------
-
     BEGIN TRY
 
         BEGIN TRANSACTION;
 
         DECLARE
             @OldStatus NVARCHAR(30),
-            @OldNote NVARCHAR(MAX);
+            @OldNote NVARCHAR(MAX),
+            @ReviewedAt DATETIME2(7) = SYSUTCDATETIME();
 
         --------------------------------------------------
-        -- 3. Retrieve previous review status
+        -- 2. Retrieve previous review status
         --------------------------------------------------
 
         SELECT
@@ -83,7 +80,7 @@ BEGIN
             THROW 50014, 'Opportunity not found.', 1;
 
         --------------------------------------------------
-        -- 4. Validate group membership
+        -- 3. Validate group membership
         --------------------------------------------------
 
         IF @GroupID IS NOT NULL
@@ -100,7 +97,7 @@ BEGIN
         END;
 
         --------------------------------------------------
-        -- 5. Retrieve previous review note
+        -- 4. Retrieve previous review note
         --------------------------------------------------
 
         SELECT TOP (1)
@@ -110,17 +107,17 @@ BEGIN
         ORDER BY ReviewedAt DESC, ReviewID DESC;
 
         --------------------------------------------------
-        -- 6. Update opportunity review status
+        -- 5. Update opportunity review status
         --------------------------------------------------
 
         UPDATE dbo.Opportunities
         SET
             ReviewStatus = @ReviewDecision,
-            ModifiedAt = SYSUTCDATETIME()
+            ModifiedAt = @ReviewedAt
         WHERE OpportunityID = @OpportunityID;
 
         --------------------------------------------------
-        -- 7. Insert review history
+        -- 6. Insert review history
         --------------------------------------------------
 
         INSERT INTO dbo.OpportunityReviews (
@@ -140,12 +137,12 @@ BEGIN
             @Comments,
             @OldNote,
             @ReviewedBy,
-            SYSUTCDATETIME(),
+            @ReviewedAt,
             @GroupID
         );
 
         --------------------------------------------------
-        -- 8. Recalculate affected opportunity groups
+        -- 7. Recalculate affected opportunity groups
         --------------------------------------------------
 
         ;WITH GroupProgress AS (
@@ -172,8 +169,7 @@ BEGIN
                 ON o.OpportunityID = gi.OpportunityID
 
             WHERE gi.GroupID IN (
-                SELECT DISTINCT
-                    GroupID
+                SELECT DISTINCT GroupID
                 FROM dbo.OpportunityGroupItems
                 WHERE OpportunityID = @OpportunityID
             )
@@ -198,22 +194,38 @@ BEGIN
             FROM GroupProgress
         )
 
+        --------------------------------------------------
+        -- IS-041: Always update the current group's
+        -- modification information
+        --------------------------------------------------
+
         UPDATE g
         SET
-            g.GroupStatus = ns.NewGroupStatus,
+            g.GroupStatus =
+                CASE
+                    WHEN g.GroupStatus = 'Pending'
+                        THEN g.GroupStatus
+                    ELSE ns.NewGroupStatus
+                END,
+
             g.ModifiedBy = @ReviewedBy,
-            g.ModifiedAt = SYSUTCDATETIME()
+            g.ModifiedAt = @ReviewedAt
 
         FROM dbo.OpportunityGroups AS g
 
         INNER JOIN NewStatuses AS ns
             ON ns.GroupID = g.GroupID
 
-        WHERE g.GroupStatus <> 'Pending'
-          AND g.GroupStatus <> ns.NewGroupStatus;
+        WHERE
+            g.GroupID = @GroupID
+            OR
+            (
+                g.GroupStatus <> 'Pending'
+                AND g.GroupStatus <> ns.NewGroupStatus
+            );
 
         --------------------------------------------------
-        -- Complete RFx Management handoff
+        -- 8. Complete RFx Management handoff
         --------------------------------------------------
 
         EXEC dbo.usp_RFxHandoff
