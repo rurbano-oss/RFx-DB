@@ -1,0 +1,17 @@
+SELECT
+    OpportunityID,
+    SolicitationID,
+    Title,
+    PublishedDate,
+    Deadline,
+    FirstSeenAt,
+    LastSeenAt,
+    UpdatedDate,
+    OpportunityURL
+FROM dbo.Opportunities
+WHERE OpportunityID = 7352;
+
+EXEC dbo.usp_GetOpportunityCatalogPaged
+    @GroupID = 762,
+    @PageNumber = 1,
+    @PageSize = 10;
