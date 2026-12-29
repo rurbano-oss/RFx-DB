@@ -1,0 +1,28 @@
+SELECT TOP (50)
+    GroupID,
+    ExtractDate,
+    GroupStatus,
+    ModifiedBy,
+    ModifiedAt
+FROM dbo.OpportunityGroups
+WHERE NULLIF(TRIM(ModifiedBy), '') IS NULL
+  AND ModifiedAt IS NOT NULL
+ORDER BY ModifiedAt DESC;
+
+SELECT TOP (20) *
+FROM dbo.vwOpportunityGroups
+ORDER BY ExtractDate DESC;
+
+SELECT TOP (50)
+    g.GroupID,
+    g.GroupStatus,
+    g.ModifiedBy AS GroupModifiedBy,
+    g.ModifiedAt AS GroupModifiedAt,
+    r.OpportunityID,
+    r.ReviewedBy,
+    r.ReviewedAt
+FROM dbo.OpportunityGroups g
+INNER JOIN dbo.OpportunityReviews r
+    ON r.GroupID = g.GroupID
+WHERE NULLIF(TRIM(g.ModifiedBy), '') IS NULL
+ORDER BY r.ReviewedAt DESC;
