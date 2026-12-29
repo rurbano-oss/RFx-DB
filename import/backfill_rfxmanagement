@@ -1,0 +1,100 @@
+-- 1. Preview affected records
+
+SELECT
+    r.RFxID,
+    r.OpportunityID,
+
+    r.ProcurementType AS CurrentProcurementType,
+    o.ProcurementType AS SourceProcurementType,
+
+    r.RFxType AS CurrentRFxType,
+    o.RFxType AS SourceRFxType,
+
+    r.SolicitationID AS CurrentSolicitationID,
+    o.SolicitationID AS SourceSolicitationID,
+
+    r.RFPWebsiteURL AS CurrentWebsiteURL,
+    o.OpportunityURL AS SourceWebsiteURL
+
+FROM dbo.RFxManagement r
+INNER JOIN dbo.Opportunities o
+    ON o.OpportunityID = r.OpportunityID
+WHERE
+    NULLIF(TRIM(r.ProcurementType), '') IS NULL
+    OR NULLIF(TRIM(r.RFxType), '') IS NULL
+    OR NULLIF(TRIM(r.SolicitationID), '') IS NULL
+    OR NULLIF(TRIM(r.RFPWebsiteURL), '') IS NULL
+ORDER BY r.RFxID DESC;
+
+-- 2. Execute the backfill
+
+SET XACT_ABORT ON;
+
+BEGIN TRANSACTION;
+
+UPDATE r
+SET
+    ProcurementType = COALESCE(
+        NULLIF(TRIM(r.ProcurementType), ''),
+        LEFT(NULLIF(TRIM(o.ProcurementType), ''), 255)
+    ),
+
+    RFxType = COALESCE(
+        NULLIF(TRIM(r.RFxType), ''),
+        LEFT(NULLIF(TRIM(o.RFxType), ''), 100)
+    ),
+
+    SolicitationID = COALESCE(
+        NULLIF(TRIM(r.SolicitationID), ''),
+        LEFT(NULLIF(TRIM(o.SolicitationID), ''), 150)
+    ),
+
+    RFPWebsiteURL = COALESCE(
+        NULLIF(TRIM(r.RFPWebsiteURL), ''),
+        NULLIF(TRIM(o.OpportunityURL), '')
+    ),
+
+    ModifiedBy = SUSER_SNAME(),
+    ModifiedAt = SYSUTCDATETIME()
+
+FROM dbo.RFxManagement r
+INNER JOIN dbo.Opportunities o
+    ON o.OpportunityID = r.OpportunityID
+WHERE
+    (
+        NULLIF(TRIM(r.ProcurementType), '') IS NULL
+        AND NULLIF(TRIM(o.ProcurementType), '') IS NOT NULL
+    )
+    OR
+    (
+        NULLIF(TRIM(r.RFxType), '') IS NULL
+        AND NULLIF(TRIM(o.RFxType), '') IS NOT NULL
+    )
+    OR
+    (
+        NULLIF(TRIM(r.SolicitationID), '') IS NULL
+        AND NULLIF(TRIM(o.SolicitationID), '') IS NOT NULL
+    )
+    OR
+    (
+        NULLIF(TRIM(r.RFPWebsiteURL), '') IS NULL
+        AND NULLIF(TRIM(o.OpportunityURL), '') IS NOT NULL
+    );
+
+SELECT @@ROWCOUNT AS UpdatedRecords;
+
+COMMIT TRANSACTION;
+
+-- 3. Verify the results
+
+SELECT
+    RFxID,
+    OpportunityID,
+    Title,
+    ProcurementType,
+    RFxType,
+    SolicitationID,
+    RFPWebsiteURL
+FROM dbo.RFxManagement
+WHERE OpportunityID IS NOT NULL
+ORDER BY RFxID DESC;
