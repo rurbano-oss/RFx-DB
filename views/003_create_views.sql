@@ -154,6 +154,7 @@ SELECT
     o.FirstSeenAt,
     o.LastSeenAt,
     o.ModifiedAt,
+
     m.RFxID,
     m.NeedsScreeningReview
 
@@ -165,21 +166,89 @@ INNER JOIN dbo.OpportunityGroups AS g
 INNER JOIN dbo.Opportunities AS o
     ON gi.OpportunityID = o.OpportunityID
 
-LEFT JOIN dbo.RFxManagement m ON m.OpportunityID = o.OpportunityID
-
 INNER JOIN dbo.Sources AS s
     ON o.SourceID = s.SourceID
+
+--------------------------------------------------
+-- Resolve the current opportunity's stable identity
+--------------------------------------------------
+
+CROSS APPLY (
+    SELECT
+        CASE
+            WHEN CHARINDEX('-V-', o.SourceRowID) > 0
+            THEN LEFT(
+                o.SourceRowID,
+                CHARINDEX('-V-', o.SourceRowID) - 1
+            )
+            ELSE o.SourceRowID
+        END AS BaseSourceRowID
+) AS identityKey
+
+--------------------------------------------------
+-- Find existing RFx across opportunity versions
+--------------------------------------------------
+
+OUTER APPLY (
+    SELECT TOP (1)
+        r.RFxID,
+        r.NeedsScreeningReview
+
+    FROM dbo.RFxManagement AS r
+
+    INNER JOIN dbo.Opportunities AS previous
+        ON previous.OpportunityID = r.OpportunityID
+
+    CROSS APPLY (
+        SELECT
+            CASE
+                WHEN CHARINDEX('-V-', previous.SourceRowID) > 0
+                THEN LEFT(
+                    previous.SourceRowID,
+                    CHARINDEX('-V-', previous.SourceRowID) - 1
+                )
+                ELSE previous.SourceRowID
+            END AS BaseSourceRowID
+    ) AS previousKey
+
+    WHERE
+        r.OpportunityID = o.OpportunityID
+
+        OR
+        (
+            previous.SourceID = o.SourceID
+
+            AND NULLIF(
+                TRIM(identityKey.BaseSourceRowID),
+                ''
+            ) IS NOT NULL
+
+            AND previousKey.BaseSourceRowID =
+                identityKey.BaseSourceRowID
+        )
+
+    ORDER BY r.RFxID ASC
+
+) AS m
+
+--------------------------------------------------
+-- Retrieve existing review history
+--------------------------------------------------
 
 OUTER APPLY (
     SELECT TOP (1)
         r.Comments,
         r.ReviewedBy,
         r.ReviewedAt
+
     FROM dbo.OpportunityReviews AS r
+
     WHERE r.OpportunityID = o.OpportunityID
+
     ORDER BY
         r.ReviewedAt DESC,
         r.ReviewID DESC
+
 ) AS lastReview;
 GO
 

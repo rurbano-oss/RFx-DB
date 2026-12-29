@@ -1,0 +1,27 @@
+SELECT
+    c.GroupID,
+    c.OpportunityID,
+    c.SourceID,
+    c.SourceRowID,
+
+    c.Title AS OpportunityTitle,
+    c.SolicitationID AS OpportunitySolicitationID,
+
+    c.RFxID,
+
+    r.OpportunityID AS LinkedRFxOpportunityID,
+    r.Title AS RFxTitle,
+    r.SolicitationID AS RFxSolicitationID,
+    r.InternalID AS RFxInternalID
+
+FROM dbo.vwOpportunityCatalog c
+
+LEFT JOIN dbo.RFxManagement r
+    ON r.RFxID = c.RFxID
+
+WHERE c.SolicitationID IN (
+    '84127P0008',
+    'R1849040'
+)
+
+ORDER BY c.OpportunityID DESC;
