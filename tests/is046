@@ -25,3 +25,58 @@ WHERE c.SolicitationID IN (
 )
 
 ORDER BY c.OpportunityID DESC;
+
+
+;WITH OpportunityVersions AS
+(
+    SELECT
+        gi.GroupID,
+        g.ExtractDate,
+        o.OpportunityID,
+        o.SourceID,
+        o.SourceRowID,
+        o.SolicitationID,
+
+        LEFT(
+            TRIM(o.SourceRowID),
+            CHARINDEX(
+                '-V-',
+                TRIM(o.SourceRowID) + '-V-'
+            ) - 1
+        ) AS BaseSourceRowID
+
+    FROM dbo.OpportunityGroupItems gi
+
+    INNER JOIN dbo.OpportunityGroups g
+        ON g.GroupID = gi.GroupID
+
+    INNER JOIN dbo.Opportunities o
+        ON o.OpportunityID = gi.OpportunityID
+
+    WHERE NULLIF(TRIM(o.SourceRowID), '') IS NOT NULL
+)
+
+SELECT
+    GroupID,
+    ExtractDate,
+    SourceID,
+    BaseSourceRowID,
+
+    COUNT(DISTINCT OpportunityID) AS VersionCount,
+
+    MIN(OpportunityID) AS FirstOpportunityID,
+    MAX(OpportunityID) AS LastOpportunityID
+
+FROM OpportunityVersions
+
+GROUP BY
+    GroupID,
+    ExtractDate,
+    SourceID,
+    BaseSourceRowID
+
+HAVING COUNT(DISTINCT OpportunityID) > 1
+
+ORDER BY
+    ExtractDate DESC,
+    GroupID DESC;
