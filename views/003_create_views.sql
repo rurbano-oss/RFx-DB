@@ -254,6 +254,11 @@ GO
 
 CREATE OR ALTER VIEW dbo.vwDashboardSummary
 AS
+
+--------------------------------------------------
+-- 1. Current Eastern business date
+--------------------------------------------------
+
 WITH TodayET AS (
     SELECT
         CAST(
@@ -263,6 +268,10 @@ WITH TodayET AS (
             AS DATE
         ) AS TodayDate
 ),
+
+--------------------------------------------------
+-- 2. Date boundaries
+--------------------------------------------------
 
 DateBounds AS (
     SELECT
@@ -276,14 +285,20 @@ DateBounds AS (
         ) AS StartUTC,
 
         CAST(
-            CAST(DATEADD(DAY, 1, TodayDate) AS DATETIME2(3))
+            CAST(
+                DATEADD(DAY, 1, TodayDate)
+                AS DATETIME2(3)
+            )
                 AT TIME ZONE 'Eastern Standard Time'
                 AT TIME ZONE 'UTC'
             AS DATETIME2(3)
         ) AS TomorrowUTC,
 
         CAST(
-            CAST(DATEADD(DAY, 7, TodayDate) AS DATETIME2(3))
+            CAST(
+                DATEADD(DAY, 7, TodayDate)
+                AS DATETIME2(3)
+            )
                 AT TIME ZONE 'Eastern Standard Time'
                 AT TIME ZONE 'UTC'
             AS DATETIME2(3)
@@ -292,9 +307,13 @@ DateBounds AS (
     FROM TodayET
 ),
 
--- Overall opportunity statistics
+--------------------------------------------------
+-- 3. Overall opportunity statistics
+--------------------------------------------------
+
 OpportunityTotals AS (
     SELECT
+
         COUNT_BIG(*) AS TotalOpportunities,
 
         COUNT_BIG(
@@ -350,12 +369,32 @@ OpportunityTotals AS (
         ) AS DueIn7Days
 
     FROM dbo.Opportunities AS o
+
     CROSS JOIN DateBounds AS b
 ),
 
--- Today's source groups
+--------------------------------------------------
+-- 4. IS-046: Source Register opportunity totals
+--------------------------------------------------
+
+SourceRegisterTotals AS (
+    SELECT
+
+        COALESCE(
+            SUM(CONVERT(BIGINT, OpportunityCount)),
+            CONVERT(BIGINT, 0)
+        ) AS TotalOpportunities
+
+    FROM dbo.vwOpportunityGroups
+),
+
+--------------------------------------------------
+-- 5. Today's source groups
+--------------------------------------------------
+
 TodayGroups AS (
     SELECT
+
         COUNT_BIG(DISTINCT g.SourceID)
             AS SourcesReceivedToday,
 
@@ -372,55 +411,79 @@ TodayGroups AS (
     WHERE g.ExtractDate = b.TodayDate
 ),
 
--- Overall group statistics
+--------------------------------------------------
+-- 6. Overall group statistics
+--------------------------------------------------
+
 GroupTotals AS (
     SELECT
+
         COUNT_BIG(*) AS TotalGroups,
 
         COUNT_BIG(
-            CASE WHEN GroupStatus = 'Open'
-            THEN 1 END
+            CASE
+                WHEN GroupStatus = 'Open'
+                THEN 1
+            END
         ) AS OpenGroups,
 
         COUNT_BIG(
-            CASE WHEN GroupStatus = 'In Progress'
-            THEN 1 END
+            CASE
+                WHEN GroupStatus = 'In Progress'
+                THEN 1
+            END
         ) AS InProgressGroups,
 
         COUNT_BIG(
-            CASE WHEN GroupStatus = 'Pending'
-            THEN 1 END
+            CASE
+                WHEN GroupStatus = 'Pending'
+                THEN 1
+            END
         ) AS PendingGroups,
 
         COUNT_BIG(
-            CASE WHEN GroupStatus = 'Closed'
-            THEN 1 END
+            CASE
+                WHEN GroupStatus = 'Closed'
+                THEN 1
+            END
         ) AS ClosedGroups
 
     FROM dbo.OpportunityGroups
 ),
 
--- Extraction-run statistics
+--------------------------------------------------
+-- 7. Extraction-run statistics
+--------------------------------------------------
+
 ExtractionTotals AS (
     SELECT
+
         COUNT_BIG(
-            CASE WHEN r.RunStatus = 'Success'
-            THEN 1 END
+            CASE
+                WHEN r.RunStatus = 'Success'
+                THEN 1
+            END
         ) AS SuccessfulRuns,
 
         COUNT_BIG(
-            CASE WHEN r.RunStatus = 'NoNewRecords'
-            THEN 1 END
+            CASE
+                WHEN r.RunStatus = 'NoNewRecords'
+                THEN 1
+            END
         ) AS NoNewRecordsRuns,
 
         COUNT_BIG(
-            CASE WHEN r.RunStatus = 'Partial'
-            THEN 1 END
+            CASE
+                WHEN r.RunStatus = 'Partial'
+                THEN 1
+            END
         ) AS PartialRuns,
 
         COUNT_BIG(
-            CASE WHEN r.RunStatus = 'Failed'
-            THEN 1 END
+            CASE
+                WHEN r.RunStatus = 'Failed'
+                THEN 1
+            END
         ) AS FailedRuns,
 
         MAX(r.ExtractDate) AS LastRunDate,
@@ -468,7 +531,10 @@ ExtractionTotals AS (
         COUNT_BIG(
             CASE
                 WHEN r.ExtractDate = b.TodayDate
-                 AND r.RunStatus IN ('Failed', 'Partial')
+                 AND r.RunStatus IN (
+                     'Failed',
+                     'Partial'
+                 )
                 THEN 1
             END
         ) AS ExtractionFailuresToday,
@@ -522,15 +588,24 @@ ExtractionTotals AS (
         ) AS UpdatedOpportunitiesToday
 
     FROM dbo.ExtractionRuns AS r
+
     CROSS JOIN DateBounds AS b
 )
 
+--------------------------------------------------
+-- 8. Final dashboard output
+--------------------------------------------------
+
 SELECT
+
+    -- IS-046: Match Source Register total
+    sr.TotalOpportunities,
+
     -- Overall opportunities
-    o.TotalOpportunities,
     o.NewToday,
 
-    (o.ReviewTBD + o.ReviewPending) AS PendingReview,
+    (o.ReviewTBD + o.ReviewPending)
+        AS PendingReview,
 
     o.UnderAnalysis,
     o.DueIn7Days,
@@ -557,22 +632,24 @@ SELECT
     e.PartialRuns,
     e.FailedRuns,
 
-    -- Only dates are known; no actual run times are available.
+    -- Extraction dates
     e.LastRunDate,
     e.LastSuccessfulExtractionDate,
     e.LastAcceptedExtractionDate,
 
-    -- Backward-compatible fields.
-    -- These represent midnight on the recorded extraction date,
-    -- NOT an actual run timestamp. Display as DATE only.
+    -- Backward-compatible datetime fields
     CAST(e.LastRunDate AS DATETIME2(3))
         AS LastRunAt,
 
-    CAST(e.LastSuccessfulExtractionDate AS DATETIME2(3))
-        AS LastSuccessfulExtractionAt,
+    CAST(
+        e.LastSuccessfulExtractionDate
+        AS DATETIME2(3)
+    ) AS LastSuccessfulExtractionAt,
 
-    CAST(e.LastAcceptedExtractionDate AS DATETIME2(3))
-        AS LastAcceptedExtractionAt,
+    CAST(
+        e.LastAcceptedExtractionDate
+        AS DATETIME2(3)
+    ) AS LastAcceptedExtractionAt,
 
     CAST(
         COALESCE(
@@ -586,13 +663,17 @@ SELECT
     e.ExtractionFailuresToday,
     e.FailedRunsToday,
     e.PartialRunsToday,
-
     e.NewOpportunitiesToday,
     e.UpdatedOpportunitiesToday
 
 FROM OpportunityTotals AS o
+
+CROSS JOIN SourceRegisterTotals AS sr
+
 CROSS JOIN TodayGroups AS t
+
 CROSS JOIN GroupTotals AS g
+
 CROSS JOIN ExtractionTotals AS e;
 GO
 
