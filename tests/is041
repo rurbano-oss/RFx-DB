@@ -26,3 +26,12 @@ INNER JOIN dbo.OpportunityReviews r
     ON r.GroupID = g.GroupID
 WHERE NULLIF(TRIM(g.ModifiedBy), '') IS NULL
 ORDER BY r.ReviewedAt DESC;
+
+
+SELECT OBJECT_DEFINITION(
+    OBJECT_ID('dbo.usp_SaveOpportunityReview')
+) AS ProcedureDefinition;
+
+SELECT OBJECT_DEFINITION(
+    OBJECT_ID('dbo.usp_MarkOpportunityUpdateReviewed')
+) AS ProcedureDefinition;
