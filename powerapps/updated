@@ -1,22 +1,43 @@
-Mark as Reviewed button — Visible
+// 1. Edit — Visible
 
-ThisItem.ReasonForInclusion = "Updated" &&
-ThisItem.ReviewStatus in ["Analyze", "TBD"] &&
-!IsBlank(ThisItem.RFxID) &&
-IsBlank(ThisItem.UpdateReviewStatus)
+IsBlank(ThisItem.RFxID) &&
+(
+    ThisItem.ReviewStatus = "Skip" ||
+    (
+        ThisItem.ReviewStatus = "Open" &&
+        IsBlank(ThisItem.UpdateReviewStatus)
+    )
+)
 
-Status label — Text
 
-If(
-    ThisItem.ReasonForInclusion = "Updated" &&
+// 2. Mark as Reviewed — Visible
+
+With(
+    {
+        reason: Lower(
+            Trim(Coalesce(ThisItem.ReasonForInclusion, ""))
+        )
+    },
+    !IsBlank(reason) &&
+    !(reason in ["backfill", "extracted"]) &&
+    !StartsWith(reason, "new opportunity") &&
     ThisItem.ReviewStatus in ["Analyze", "TBD"] &&
-    !IsBlank(ThisItem.RFxID),
+    !IsBlank(ThisItem.RFxID) &&
+    IsBlank(ThisItem.UpdateReviewStatus)
+)
 
-    If(
-        ThisItem.UpdateReviewStatus = "Reviewed",
-        "Reviewed",
-        "Open"
-    ),
+// 3. Reviewed — Visible
 
-    ThisItem.ReviewStatus
+With(
+    {
+        reason: Lower(
+            Trim(Coalesce(ThisItem.ReasonForInclusion, ""))
+        )
+    },
+    !IsBlank(reason) &&
+    !(reason in ["backfill", "extracted"]) &&
+    !StartsWith(reason, "new opportunity") &&
+    ThisItem.ReviewStatus in ["Analyze", "TBD"] &&
+    !IsBlank(ThisItem.RFxID) &&
+    ThisItem.UpdateReviewStatus = "Reviewed"
 )
