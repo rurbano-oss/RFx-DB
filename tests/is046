@@ -1,252 +1,35 @@
 SELECT
-    c.GroupID,
-    c.OpportunityID,
-    c.SourceID,
-    c.SourceRowID,
+    (
+        SELECT COUNT_BIG(*)
+        FROM dbo.Opportunities
+    ) AS TotalMasterOpportunities,
 
-    c.Title AS OpportunityTitle,
-    c.SolicitationID AS OpportunitySolicitationID,
+    (
+        SELECT COUNT_BIG(*)
+        FROM dbo.OpportunityGroupItems
+    ) AS TotalGroupMemberships,
 
-    c.RFxID,
+    (
+        SELECT COUNT_BIG(DISTINCT OpportunityID)
+        FROM dbo.OpportunityGroupItems
+    ) AS UniqueGroupedOpportunities,
 
-    r.OpportunityID AS LinkedRFxOpportunityID,
-    r.Title AS RFxTitle,
-    r.SolicitationID AS RFxSolicitationID,
-    r.InternalID AS RFxInternalID
+    (
+        SELECT SUM(CONVERT(BIGINT, OpportunityCount))
+        FROM dbo.vwOpportunityGroups
+    ) AS SourceRegisterTotal;
 
-FROM dbo.vwOpportunityCatalog c
-
-LEFT JOIN dbo.RFxManagement r
-    ON r.RFxID = c.RFxID
-
-WHERE c.SolicitationID IN (
-    '84127P0008',
-    'R1849040'
-)
-
-ORDER BY c.OpportunityID DESC;
-
-
-;WITH OpportunityVersions AS
-(
-    SELECT
-        gi.GroupID,
-        g.ExtractDate,
-        o.OpportunityID,
-        o.SourceID,
-        o.SourceRowID,
-        o.SolicitationID,
-
-        LEFT(
-            TRIM(o.SourceRowID),
-            CHARINDEX(
-                '-V-',
-                TRIM(o.SourceRowID) + '-V-'
-            ) - 1
-        ) AS BaseSourceRowID
-
-    FROM dbo.OpportunityGroupItems gi
-
-    INNER JOIN dbo.OpportunityGroups g
-        ON g.GroupID = gi.GroupID
-
-    INNER JOIN dbo.Opportunities o
-        ON o.OpportunityID = gi.OpportunityID
-
-    WHERE NULLIF(TRIM(o.SourceRowID), '') IS NOT NULL
-)
+SELECT *
+FROM dbo.vwDashboardSummary;
 
 SELECT
-    GroupID,
-    ExtractDate,
-    SourceID,
-    BaseSourceRowID,
+    OpportunityID,
+    COUNT(DISTINCT GroupID) AS GroupCount
+FROM dbo.OpportunityGroupItems
+GROUP BY OpportunityID
+HAVING COUNT(DISTINCT GroupID) > 1
+ORDER BY GroupCount DESC;
 
-    COUNT(DISTINCT OpportunityID) AS VersionCount,
+EXEC sp_helptext 'dbo.vwDashboardSummary';
 
-    MIN(OpportunityID) AS FirstOpportunityID,
-    MAX(OpportunityID) AS LastOpportunityID
-
-FROM OpportunityVersions
-
-GROUP BY
-    GroupID,
-    ExtractDate,
-    SourceID,
-    BaseSourceRowID
-
-HAVING COUNT(DISTINCT OpportunityID) > 1
-
-ORDER BY
-    ExtractDate DESC,
-    GroupID DESC;
-
-
-
-SELECT
-    gi.GroupID,
-    g.ExtractDate,
-    gi.OpportunityID,
-    o.SourceRowID,
-    o.SolicitationID,
-    o.Title,
-    o.ReviewStatus,
-    o.FirstSeenAt,
-    o.LastSeenAt,
-    o.UpdatedDate,
-    gi.LinkedAt,
-    gi.ReasonForInclusion,
-    gi.UpdateReviewStatus,
-    gi.UpdateReviewedBy,
-    gi.UpdateReviewedAt,
-
-    r.ReviewDecision AS LastGroupReviewDecision,
-    r.ReviewedBy AS LastGroupReviewedBy,
-    r.ReviewedAt AS LastGroupReviewedAt
-
-FROM dbo.OpportunityGroupItems gi
-
-INNER JOIN dbo.OpportunityGroups g
-    ON g.GroupID = gi.GroupID
-
-INNER JOIN dbo.Opportunities o
-    ON o.OpportunityID = gi.OpportunityID
-
-OUTER APPLY
-(
-    SELECT TOP (1)
-        ReviewDecision,
-        ReviewedBy,
-        ReviewedAt
-
-    FROM dbo.OpportunityReviews
-
-    WHERE GroupID = gi.GroupID
-      AND OpportunityID = gi.OpportunityID
-
-    ORDER BY ReviewedAt DESC, ReviewID DESC
-
-) r
-
-WHERE gi.GroupID IN (745, 728, 727)
-  AND o.SourceID = 145
-  AND (
-      o.SourceRowID = '8950'
-      OR o.SourceRowID LIKE '8950-V-%'
-  )
-
-ORDER BY
-    gi.GroupID DESC,
-    gi.LinkedAt DESC,
-    gi.OpportunityID DESC;
-
-
-;WITH RFxIdentity AS
-(
-    SELECT
-        r.RFxID,
-        r.OpportunityID,
-        o.SourceID,
-        o.SourceRowID,
-        o.SolicitationID,
-
-        LEFT(
-            TRIM(o.SourceRowID),
-            CHARINDEX(
-                '-V-',
-                TRIM(o.SourceRowID) + '-V-'
-            ) - 1
-        ) AS BaseSourceRowID
-
-    FROM dbo.RFxManagement r
-
-    INNER JOIN dbo.Opportunities o
-        ON o.OpportunityID = r.OpportunityID
-
-    WHERE NULLIF(TRIM(o.SourceRowID), '') IS NOT NULL
-)
-
-SELECT
-    SourceID,
-    BaseSourceRowID,
-    COUNT(*) AS RFxCount
-
-FROM RFxIdentity
-
-GROUP BY
-    SourceID,
-    BaseSourceRowID
-
-HAVING COUNT(*) > 1;
-
-
-
-SELECT
-    o.OpportunityID,
-    o.SourceID,
-    s.SourceName,
-    o.SourceRowID,
-
-    LEFT(
-        TRIM(o.SourceRowID),
-        CHARINDEX(
-            '-V-',
-            TRIM(o.SourceRowID) + '-V-'
-        ) - 1
-    ) AS BaseSourceRowID,
-
-    o.SolicitationID,
-    o.Title,
-    o.ReviewStatus,
-    o.FirstSeenAt,
-    o.LastSeenAt,
-    o.UpdatedDate,
-    gi.GroupID,
-    g.ExtractDate,
-    gi.ReasonForInclusion,
-    gi.UpdateReviewStatus,
-    r.RFxID
-
-FROM dbo.Opportunities o
-
-LEFT JOIN dbo.Sources s
-    ON s.SourceID = o.SourceID
-
-LEFT JOIN dbo.OpportunityGroupItems gi
-    ON gi.OpportunityID = o.OpportunityID
-
-LEFT JOIN dbo.OpportunityGroups g
-    ON g.GroupID = gi.GroupID
-
-LEFT JOIN dbo.RFxManagement r
-    ON r.OpportunityID = o.OpportunityID
-
-WHERE o.SolicitationID = '0000550170'
-
-ORDER BY
-    o.OpportunityID DESC,
-    g.ExtractDate DESC;
-
-
-SELECT
-    r.RFxID,
-    r.OpportunityID,
-    o.SourceID,
-    o.SourceRowID,
-    r.Title,
-    r.Label,
-    r.SolicitationID,
-    r.InternalID,
-    r.CreatedAt,
-    r.ModifiedAt
-
-FROM dbo.RFxManagement r
-
-LEFT JOIN dbo.Opportunities o
-    ON o.OpportunityID = r.OpportunityID
-
-WHERE r.SolicitationID = '0000550170'
-   OR r.InternalID = '0000550170'
-   OR o.SolicitationID = '0000550170'
-
-ORDER BY r.RFxID DESC;
+EXEC sp_helptext 'dbo.vwOpportunityGroups';
