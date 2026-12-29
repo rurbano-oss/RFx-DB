@@ -139,3 +139,42 @@ ORDER BY
     gi.GroupID DESC,
     gi.LinkedAt DESC,
     gi.OpportunityID DESC;
+
+
+;WITH RFxIdentity AS
+(
+    SELECT
+        r.RFxID,
+        r.OpportunityID,
+        o.SourceID,
+        o.SourceRowID,
+        o.SolicitationID,
+
+        LEFT(
+            TRIM(o.SourceRowID),
+            CHARINDEX(
+                '-V-',
+                TRIM(o.SourceRowID) + '-V-'
+            ) - 1
+        ) AS BaseSourceRowID
+
+    FROM dbo.RFxManagement r
+
+    INNER JOIN dbo.Opportunities o
+        ON o.OpportunityID = r.OpportunityID
+
+    WHERE NULLIF(TRIM(o.SourceRowID), '') IS NOT NULL
+)
+
+SELECT
+    SourceID,
+    BaseSourceRowID,
+    COUNT(*) AS RFxCount
+
+FROM RFxIdentity
+
+GROUP BY
+    SourceID,
+    BaseSourceRowID
+
+HAVING COUNT(*) > 1;
