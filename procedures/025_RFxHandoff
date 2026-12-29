@@ -1,0 +1,221 @@
+CREATE OR ALTER PROCEDURE dbo.usp_RFxHandoff
+    @OpportunityID BIGINT,
+    @ReviewStatus NVARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @RFxID BIGINT,
+            @Action NVARCHAR(50);
+
+    IF @ReviewStatus IS NULL
+        OR @ReviewStatus NOT IN (
+            N'TBD', N'Pending', N'Analyze', N'Skip'
+        )
+        THROW 50010,
+            'ReviewStatus must be TBD, Pending, Analyze or Skip.',
+            1;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dbo.Opportunities
+        WHERE OpportunityID = @OpportunityID
+    )
+        THROW 50011,
+            'The OpportunityID does not exist.',
+            1;
+
+    BEGIN TRANSACTION;
+
+    SELECT @RFxID = RFxID
+    FROM dbo.RFxManagement WITH (UPDLOCK, HOLDLOCK)
+    WHERE OpportunityID = @OpportunityID;
+
+    IF @ReviewStatus IN (N'TBD', N'Analyze')
+    BEGIN
+
+        IF @RFxID IS NULL
+        BEGIN
+            INSERT INTO dbo.RFxManagement (
+                OpportunityID
+            )
+            VALUES (
+                @OpportunityID
+            );
+
+            SET @RFxID = SCOPE_IDENTITY();
+            SET @Action = N'Created';
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.RFxManagement
+            SET
+                NeedsScreeningReview = 0,
+                ModifiedBy = SUSER_SNAME(),
+                ModifiedAt = SYSUTCDATETIME()
+            WHERE RFxID = @RFxID
+              AND NeedsScreeningReview = 1;
+
+            SET @Action =
+                CASE
+                    WHEN @@ROWCOUNT = 1
+                        THEN N'Review flag cleared'
+                    ELSE N'Already exists'
+                END;
+        END;
+
+        /* Populate empty fields from opportunity */
+
+        UPDATE r
+        SET
+            Title = COALESCE(
+                r.Title,
+                LEFT(o.Title, 1000)
+            ),
+
+            Label = COALESCE(
+                r.Label,
+                CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1
+                        FROM dbo.RFxManagement x
+                        WHERE x.Label = LEFT(o.Title, 255)
+                          AND x.RFxID <> r.RFxID
+                    )
+                    THEN LEFT(o.Title, 255)
+                    ELSE LEFT(o.Title, 230)
+                        + N' (OP '
+                        + CAST(
+                            o.OpportunityID AS NVARCHAR(20)
+                          )
+                        + N')'
+                END
+            ),
+
+            AgencyID = COALESCE(
+                r.AgencyID,
+                (
+                    SELECT TOP (1) a.AgencyID
+                    FROM dbo.RFxAgencies a
+                    WHERE TRIM(a.Agency) = TRIM(o.Agency)
+                       OR TRIM(a.AgencyName) = TRIM(o.Agency)
+                    ORDER BY a.AgencyID
+                )
+            ),
+
+            /* IS-025: Correct Solicitation ID */
+
+            SolicitationID = COALESCE(
+                NULLIF(TRIM(r.SolicitationID), ''),
+                LEFT(
+                    NULLIF(TRIM(o.SolicitationID), ''),
+                    150
+                )
+            ),
+
+            /* IS-025: Procurement Type */
+
+            ProcurementType = COALESCE(
+                NULLIF(TRIM(r.ProcurementType), ''),
+                LEFT(
+                    NULLIF(TRIM(o.ProcurementType), ''),
+                    255
+                )
+            ),
+
+            /* IS-025: RFx Type */
+
+            RFxType = COALESCE(
+                NULLIF(TRIM(r.RFxType), ''),
+                LEFT(
+                    NULLIF(TRIM(o.RFxType), ''),
+                    100
+                )
+            ),
+
+            /* IS-025: RFx Website URL */
+
+            RFPWebsiteURL = COALESCE(
+                NULLIF(TRIM(r.RFPWebsiteURL), ''),
+                NULLIF(TRIM(o.OpportunityURL), '')
+            ),
+
+            SourceOfRFP = COALESCE(
+                r.SourceOfRFP,
+                (
+                    SELECT LEFT(s.SourceName, 100)
+                    FROM dbo.Sources s
+                    WHERE s.SourceID = o.SourceID
+                )
+            ),
+
+            ReleaseDate = COALESCE(
+                r.ReleaseDate,
+                CAST(o.PublishedDate AS DATE)
+            ),
+
+            Deadline = COALESCE(
+                r.Deadline,
+                CAST(o.Deadline AS DATETIME2(0))
+            ),
+
+            RFPSummary = COALESCE(
+                r.RFPSummary,
+                o.Description
+            ),
+
+            ModifiedBy = SUSER_SNAME(),
+            ModifiedAt = SYSUTCDATETIME()
+
+        FROM dbo.RFxManagement r
+        INNER JOIN dbo.Opportunities o
+            ON o.OpportunityID = r.OpportunityID
+        WHERE r.RFxID = @RFxID;
+
+    END
+    ELSE
+    BEGIN
+
+        IF @RFxID IS NULL
+        BEGIN
+            SET @Action = N'No record created';
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.RFxManagement
+            SET
+                NeedsScreeningReview = 1,
+                ModifiedBy = SUSER_SNAME(),
+                ModifiedAt = SYSUTCDATETIME()
+            WHERE RFxID = @RFxID
+              AND NeedsScreeningReview = 0;
+
+            SET @Action =
+                CASE
+                    WHEN @@ROWCOUNT = 1
+                        THEN N'Flagged for review'
+                    ELSE N'Already flagged, no change'
+                END;
+        END;
+
+    END;
+
+    COMMIT TRANSACTION;
+
+    SELECT
+        @RFxID AS RFxID,
+        @Action AS ActionTaken;
+
+END;
+
+SELECT
+    OpportunityID,
+    ProcurementType,
+    RFxType,
+    SolicitationID,
+    OpportunityURL
+FROM dbo.Opportunities
+WHERE DATALENGTH(TRIM(ProcurementType)) > 510
+   OR DATALENGTH(TRIM(RFxType)) > 200
+   OR DATALENGTH(TRIM(SolicitationID)) > 300;
