@@ -178,3 +178,75 @@ GROUP BY
     BaseSourceRowID
 
 HAVING COUNT(*) > 1;
+
+
+
+SELECT
+    o.OpportunityID,
+    o.SourceID,
+    s.SourceName,
+    o.SourceRowID,
+
+    LEFT(
+        TRIM(o.SourceRowID),
+        CHARINDEX(
+            '-V-',
+            TRIM(o.SourceRowID) + '-V-'
+        ) - 1
+    ) AS BaseSourceRowID,
+
+    o.SolicitationID,
+    o.Title,
+    o.ReviewStatus,
+    o.FirstSeenAt,
+    o.LastSeenAt,
+    o.UpdatedDate,
+    gi.GroupID,
+    g.ExtractDate,
+    gi.ReasonForInclusion,
+    gi.UpdateReviewStatus,
+    r.RFxID
+
+FROM dbo.Opportunities o
+
+LEFT JOIN dbo.Sources s
+    ON s.SourceID = o.SourceID
+
+LEFT JOIN dbo.OpportunityGroupItems gi
+    ON gi.OpportunityID = o.OpportunityID
+
+LEFT JOIN dbo.OpportunityGroups g
+    ON g.GroupID = gi.GroupID
+
+LEFT JOIN dbo.RFxManagement r
+    ON r.OpportunityID = o.OpportunityID
+
+WHERE o.SolicitationID = '0000550170'
+
+ORDER BY
+    o.OpportunityID DESC,
+    g.ExtractDate DESC;
+
+
+SELECT
+    r.RFxID,
+    r.OpportunityID,
+    o.SourceID,
+    o.SourceRowID,
+    r.Title,
+    r.Label,
+    r.SolicitationID,
+    r.InternalID,
+    r.CreatedAt,
+    r.ModifiedAt
+
+FROM dbo.RFxManagement r
+
+LEFT JOIN dbo.Opportunities o
+    ON o.OpportunityID = r.OpportunityID
+
+WHERE r.SolicitationID = '0000550170'
+   OR r.InternalID = '0000550170'
+   OR o.SolicitationID = '0000550170'
+
+ORDER BY r.RFxID DESC;
