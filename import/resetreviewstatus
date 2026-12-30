@@ -42,7 +42,7 @@ BEGIN TRY
     UPDATE dbo.OpportunityGroups
         SET
             GroupStatus = 'Open',
-            ModifiedBy = NULL,
+            ModifiedBy = NULL
         WHERE GroupStatus <> 'Open' OR ModifiedBy IS NOT NULL;
 
     DECLARE @OpportunityGroupsUpdated INT=@@ROWCOUNT;
@@ -54,6 +54,14 @@ BEGIN TRY
 
     DECLARE @OpportunitiesUpdated INT=@@ROWCOUNT;
     
+    DELETE h
+        FROM dbo.RFxManagementHistory h
+        INNER JOIN dbo.RFxManagement r
+            ON r.RFxID = h.RFxID
+        WHERE r.OpportunityID IS NOT NULL;
+
+    DECLARE @RFxManagementHistoryDeleted INT = @@ROWCOUNT;
+
     DELETE dbo.RFxManagement
         WHERE OpportunityID is not null;
 
@@ -64,6 +72,7 @@ BEGIN TRY
            @OpportunityGroupItemsUpdated AS OpportunityGroupItemsUpdated,
            @OpportunityGroupsUpdated AS OpportunityGroupsUpdated,
            @OpportunitiesUpdated AS OpportunitiesUpdated,
+           @RFxManagementHistoryDeleted AS RFxManagementHistoryDeleted,
            @RFxManagementDeleted AS RFxManagementDeleted
 END TRY
 BEGIN CATCH
