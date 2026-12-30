@@ -60,3 +60,12 @@ Concat(
 
     Char(10)
 )
+
+
+Concat(
+    Gallery2.AllItems As r,
+    Text(r.OpportunityID) &
+    " | Nested: " & r.lblThisItemTitle_1.Height &
+    " | Direct: " & r.lblTitleMeasure.Height,
+    Char(10)
+)
