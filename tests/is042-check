@@ -18,3 +18,17 @@ INNER JOIN dbo.RFxManagement r
 WHERE r.Title LIKE N'%Comprehensive Photo Copier Management Services%'
   AND h.FieldName LIKE '%Duration%'
 ORDER BY h.ModifiedAt DESC;
+
+SELECT
+    RFxID,
+    OpportunityID,
+    Title,
+    SolicitationID,
+    SubmissionDuration,
+    CreatedAt,
+    ModifiedBy,
+    ModifiedAt
+FROM dbo.RFxManagement
+WHERE RFxID = 605
+   OR SubmissionDuration LIKE N'%INJECT%'
+ORDER BY RFxID DESC;
