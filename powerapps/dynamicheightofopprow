@@ -13,3 +13,20 @@ Max(
 Y
 
 Container.height
+
+
+Min(
+    Sum(
+        Self.AllItems As r,
+        r.conOpportunityRow.Height
+    ),
+    Max(
+        0,
+        Parent.Height
+        - conOpportunitiesTableHeader.Height
+        - conOpportunitiesTableFooter.Height
+        - Parent.PaddingTop
+        - Parent.PaddingBottom
+        - Parent.LayoutGap * 2
+    )
+)
