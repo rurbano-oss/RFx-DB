@@ -1,0 +1,15 @@
+// Height
+
+Max(
+    40,
+    lblThisItemAgency.Height,
+    lblThisItemSolicitationID.Height,
+    lblThisItemTitle.Height
+) + 8
+
+// Y = 0
+
+// Separator
+Y
+
+Container.height
