@@ -30,3 +30,19 @@ Min(
         - Parent.LayoutGap * 2
     )
 )
+
+// temp text
+
+"Gallery height: " & Gallery2.Height &
+" | Total row height: " &
+Sum(
+    Gallery2.AllItems As r,
+    r.conOpportunityRow.Height
+) &
+" | Loaded rows: " & Gallery2.AllItemsCount &
+" | Row heights: " &
+Concat(
+    Gallery2.AllItems As r,
+    Text(r.conOpportunityRow.Height),
+    ", "
+)
