@@ -46,3 +46,17 @@ Concat(
     Text(r.conOpportunityRow.Height),
     ", "
 )
+
+// Diagnose each label independently
+
+Concat(
+    Gallery2.AllItems As r,
+
+    Text(r.OpportunityID) &
+    " | Agency: " & r.lblThisItemAgency_1.Height &
+    " | Solicitation: " & r.lblThisItemSolicitationId_1.Height &
+    " | Title: " & r.lblThisItemTitle_1.Height &
+    " | Row: " & r.conOpportunityRow.Height,
+
+    Char(10)
+)
