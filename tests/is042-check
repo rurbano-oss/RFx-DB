@@ -1,0 +1,20 @@
+SELECT r.*
+FROM dbo.RFxManagement r
+WHERE r.Title LIKE N'%Comprehensive Photo Copier Management Services%';
+
+SELECT
+    COLUMN_NAME,
+    DATA_TYPE,
+    COLUMN_DEFAULT
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'dbo'
+  AND TABLE_NAME = 'RFxManagement'
+  AND COLUMN_NAME LIKE '%Duration%';
+
+SELECT h.*
+FROM dbo.RFxManagementHistory h
+INNER JOIN dbo.RFxManagement r
+    ON r.RFxID = h.RFxID
+WHERE r.Title LIKE N'%Comprehensive Photo Copier Management Services%'
+  AND h.FieldName LIKE '%Duration%'
+ORDER BY h.ModifiedAt DESC;
